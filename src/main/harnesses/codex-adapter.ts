@@ -1,0 +1,320 @@
+import { JsonRpcStdioClient } from './json-rpc-stdio'
+import type {
+  AgentHarnessAdapter,
+  HarnessSessionConfig,
+  HarnessTurnCallbacks
+} from './types'
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
+}
+
+function stringifyPreview(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value === 'string') return value
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
+export class CodexAdapter implements AgentHarnessAdapter {
+  readonly id = 'codex' as const
+  private client: JsonRpcStdioClient | null = null
+  private activeCwd: string | null = null
+  private threadId: string | null = null
+  private activeTurnId: string | null = null
+  private activeCallbacks: HarnessTurnCallbacks | null = null
+  private resolveTurn: (() => void) | null = null
+  private rejectTurn: ((error: Error) => void) | null = null
+  private activePermissionMode: 'ask' | 'auto' = 'ask'
+  private sessionAllowedKinds = new Set<string>()
+
+  async sendPrompt(
+    prompt: string,
+    config: HarnessSessionConfig,
+    callbacks: HarnessTurnCallbacks
+  ): Promise<void> {
+    this.activeCallbacks = callbacks
+    this.activePermissionMode = config.permissionMode
+
+    try {
+      await this.ensureThread(config, callbacks)
+
+      if (!this.client || !this.threadId) {
+        throw new Error('Codex app-server thread could not be established')
+      }
+
+      const turnDone = new Promise<void>((resolve, reject) => {
+        this.resolveTurn = resolve
+        this.rejectTurn = reject
+      })
+
+      const started = await this.client.request<Record<string, unknown>>(
+        'turn/start',
+        {
+          threadId: this.threadId,
+          input: [{ type: 'text', text: prompt }]
+        },
+        30_000
+      )
+
+      const turn = asRecord(started?.turn)
+      this.activeTurnId = typeof turn?.id === 'string' ? turn.id : null
+
+      await turnDone
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      callbacks.onEvent({ type: 'turn.error', message })
+    } finally {
+      this.activeCallbacks = null
+      this.activeTurnId = null
+      this.resolveTurn = null
+      this.rejectTurn = null
+    }
+  }
+
+  async cancel(): Promise<void> {
+    if (this.client && !this.client.isClosed && this.threadId && this.activeTurnId) {
+      try {
+        await this.client.request(
+          'turn/interrupt',
+          { threadId: this.threadId, turnId: this.activeTurnId },
+          5_000
+        )
+      } catch {
+        // ignore interrupt failure
+      }
+    }
+  }
+
+  async dispose(): Promise<void> {
+    const existing = this.client
+    this.client = null
+    this.threadId = null
+    this.activeCwd = null
+    this.activeTurnId = null
+    this.sessionAllowedKinds.clear()
+    this.rejectTurn?.(new Error('Codex session disposed'))
+    this.resolveTurn = null
+    this.rejectTurn = null
+    if (existing) {
+      await existing.dispose()
+    }
+  }
+
+  private async ensureThread(
+    config: HarnessSessionConfig,
+    callbacks: HarnessTurnCallbacks
+  ): Promise<void> {
+    if (!this.client || this.client.isClosed || this.activeCwd !== config.cwd) {
+      await this.dispose()
+
+      this.client = new JsonRpcStdioClient(
+        config.executablePath,
+        ['app-server'],
+        { cwd: config.cwd, env: config.env },
+        {
+          onNotification: (method, params) => this.handleNotification(method, params),
+          onRequest: (method, params) => this.handleIncomingRequest(method, params),
+          onExit: () => {
+            this.threadId = null
+            this.rejectTurn?.(new Error('Codex app-server exited unexpectedly'))
+          }
+        }
+      )
+      this.activeCwd = config.cwd
+
+      await this.client.request(
+        'initialize',
+        {
+          clientInfo: {
+            name: 'city_of_the_monkeys',
+            title: 'City of the Monkeys',
+            version: '0.1.0'
+          },
+          capabilities: {
+            experimentalApi: true
+          }
+        },
+        30_000
+      )
+      this.client.notify('initialized')
+    }
+
+    if (!this.threadId && this.client) {
+      const approvalPolicy = config.permissionMode === 'auto' ? 'never' : 'on-request'
+      const sandbox = config.permissionMode === 'auto' ? 'danger-full-access' : 'workspace-write'
+
+      if (config.nativeSessionId) {
+        try {
+          const resumed = await this.client.request<Record<string, unknown>>(
+            'thread/resume',
+            {
+              threadId: config.nativeSessionId,
+              cwd: config.cwd,
+              approvalPolicy,
+              sandbox
+            },
+            30_000
+          )
+          const thread = asRecord(resumed?.thread)
+          if (typeof thread?.id === 'string') {
+            this.threadId = thread.id
+          }
+        } catch {
+          // Fall back to starting a new thread
+        }
+      }
+
+      if (!this.threadId) {
+        const created = await this.client.request<Record<string, unknown>>(
+          'thread/start',
+          {
+            cwd: config.cwd,
+            approvalPolicy,
+            sandbox
+          },
+          30_000
+        )
+        const thread = asRecord(created?.thread)
+        const id = typeof thread?.id === 'string' ? thread.id : undefined
+        if (!id) {
+          throw new Error('Codex app-server did not return a thread id')
+        }
+        this.threadId = id
+      }
+
+      callbacks.onEvent({
+        type: 'session.ready',
+        nativeSessionId: this.threadId
+      })
+    }
+  }
+
+  private handleNotification(method: string, params: unknown): void {
+    const callbacks = this.activeCallbacks
+    if (!callbacks) return
+    const p = asRecord(params) ?? {}
+
+    if (method === 'item/agentMessage/delta') {
+      const delta = typeof p.delta === 'string' ? p.delta : undefined
+      if (delta) callbacks.onEvent({ type: 'message.delta', text: delta })
+      return
+    }
+
+    if (method === 'item/reasoning/summaryTextDelta' || method === 'item/reasoning/textDelta') {
+      const delta = typeof p.delta === 'string' ? p.delta : undefined
+      if (delta) callbacks.onEvent({ type: 'thinking.delta', text: delta })
+      return
+    }
+
+    if (method === 'item/started') {
+      const item = asRecord(p.item)
+      if (!item || typeof item.id !== 'string') return
+      if (item.type === 'commandExecution' || item.type === 'fileChange' || item.type === 'mcpToolCall') {
+        const title =
+          item.type === 'commandExecution'
+            ? typeof item.command === 'string'
+              ? item.command
+              : 'Command execution'
+            : item.type === 'fileChange'
+              ? 'File change'
+              : typeof item.tool === 'string'
+                ? item.tool
+                : 'Tool call'
+        callbacks.onEvent({
+          type: 'tool.started',
+          toolCallId: item.id,
+          title,
+          kind: String(item.type),
+          input: stringifyPreview(item.command ?? item.changes ?? item.arguments)
+        })
+      }
+      return
+    }
+
+    if (method === 'item/completed') {
+      const item = asRecord(p.item)
+      if (!item || typeof item.id !== 'string') return
+      if (item.type === 'commandExecution' || item.type === 'fileChange' || item.type === 'mcpToolCall') {
+        const failed = item.status === 'failed' || item.status === 'declined'
+        callbacks.onEvent({
+          type: 'tool.updated',
+          toolCallId: item.id,
+          status: failed ? 'failed' : 'completed',
+          output: stringifyPreview(item.aggregatedOutput ?? item.result ?? item.error)
+        })
+      }
+      return
+    }
+
+    if (method === 'turn/completed') {
+      const turn = asRecord(p.turn)
+      const status = typeof turn?.status === 'string' ? turn.status : undefined
+      if (status === 'failed') {
+        const err = asRecord(turn?.error)
+        const message = typeof err?.message === 'string' ? err.message : 'Codex turn failed'
+        callbacks.onEvent({ type: 'turn.error', message })
+      } else {
+        callbacks.onEvent({ type: 'turn.completed', stopReason: status })
+      }
+      this.resolveTurn?.()
+      return
+    }
+
+    if (method === 'error') {
+      const message = typeof p.message === 'string' ? p.message : 'Codex app-server error'
+      callbacks.onEvent({ type: 'turn.error', message })
+      this.resolveTurn?.()
+    }
+  }
+
+  private async handleIncomingRequest(method: string, params: unknown): Promise<unknown> {
+    if (
+      method !== 'item/commandExecution/requestApproval' &&
+      method !== 'item/fileChange/requestApproval'
+    ) {
+      throw new Error(`Unsupported Codex request: ${method}`)
+    }
+
+    const p = asRecord(params) ?? {}
+    const kind = method === 'item/commandExecution/requestApproval' ? 'command' : 'fileChange'
+
+    if (this.activePermissionMode === 'auto' || this.sessionAllowedKinds.has(kind)) {
+      return { decision: 'accept' }
+    }
+
+    const callbacks = this.activeCallbacks
+    if (!callbacks) {
+      return { decision: 'decline' }
+    }
+
+    const title =
+      kind === 'command'
+        ? `Executar comando: ${typeof p.command === 'string' ? p.command : 'shell'}`
+        : 'Aplicar alteração de arquivo'
+
+    const decision = await callbacks.onPermissionRequest({
+      title,
+      toolName: kind,
+      description: typeof p.reason === 'string' ? p.reason : undefined,
+      inputPreview: stringifyPreview(p.command ?? p.changes ?? p),
+      options: [
+        { id: 'accept', label: 'Aprovar', kind: 'allow_once' },
+        { id: 'acceptForSession', label: 'Permitir na sessão', kind: 'allow_session' },
+        { id: 'decline', label: 'Recusar', kind: 'deny' }
+      ]
+    })
+
+    if (decision.kind === 'allow_session') {
+      this.sessionAllowedKinds.add(kind)
+      return { decision: 'acceptForSession' }
+    }
+    if (decision.kind === 'deny') {
+      return { decision: 'decline' }
+    }
+    return { decision: 'accept' }
+  }
+}

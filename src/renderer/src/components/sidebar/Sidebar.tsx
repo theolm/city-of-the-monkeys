@@ -1,0 +1,310 @@
+import { useState } from 'react'
+import {
+  ChevronDown,
+  ChevronRight,
+  FolderGit2,
+  FolderOpen,
+  FolderPlus,
+  GitBranch,
+  Loader2,
+  MessageSquare,
+  Moon,
+  Plus,
+  RefreshCw,
+  Sun,
+  Trash2
+} from 'lucide-react'
+import type { HarnessId } from '@shared/types'
+import { useAppStore } from '@/store/app-store'
+import { cn } from '@/lib/cn'
+
+const HARNESS_SHORT_LABEL: Record<HarnessId, string> = {
+  antigravity: 'Agy',
+  claude: 'Claude',
+  codex: 'Codex'
+}
+
+export function Sidebar(): React.JSX.Element {
+  const projects = useAppStore((s) => s.projects)
+  const sessions = useAppStore((s) => s.sessions)
+  const harnesses = useAppStore((s) => s.harnesses)
+  const activeSessionId = useAppStore((s) => s.activeSessionId)
+  const theme = useAppStore((s) => s.theme)
+
+  const pickAndAddProject = useAppStore((s) => s.pickAndAddProject)
+  const removeProject = useAppStore((s) => s.removeProject)
+  const createSession = useAppStore((s) => s.createSession)
+  const selectSession = useAppStore((s) => s.selectSession)
+  const deleteSession = useAppStore((s) => s.deleteSession)
+  const refreshHarnesses = useAppStore((s) => s.refreshHarnesses)
+  const toggleTheme = useAppStore((s) => s.toggleTheme)
+
+  const [collapsedProjects, setCollapsedProjects] = useState<Record<string, boolean>>({})
+  const [pickerProjectId, setPickerProjectId] = useState<string | null>(null)
+  const [refreshingHarnesses, setRefreshingHarnesses] = useState(false)
+
+  const defaultHarness: HarnessId =
+    harnesses.find((h) => h.installed)?.id ?? 'antigravity'
+
+  const toggleProject = (projectId: string): void => {
+    setCollapsedProjects((prev) => ({ ...prev, [projectId]: !prev[projectId] }))
+  }
+
+  const handleNewChat = async (projectId: string, harnessId: HarnessId): Promise<void> => {
+    setPickerProjectId(null)
+    setCollapsedProjects((prev) => ({ ...prev, [projectId]: false }))
+    await createSession(projectId, harnessId)
+  }
+
+  const handleRefreshHarnesses = async (): Promise<void> => {
+    setRefreshingHarnesses(true)
+    try {
+      await refreshHarnesses()
+    } finally {
+      setRefreshingHarnesses(false)
+    }
+  }
+
+  return (
+    <aside className="flex h-full w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground select-none">
+      {/* macOS titlebar drag area (leaves room for traffic lights) */}
+      <div className="app-drag-region flex h-10 shrink-0 items-center justify-end px-3">
+        <span className="text-2xs font-medium tracking-wide text-muted-foreground">
+          City of the Monkeys
+        </span>
+      </div>
+
+      {/* Section header + Add repository button */}
+      <div className="flex items-center justify-between px-3 pb-2">
+        <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Repositórios
+        </span>
+        <button
+          type="button"
+          onClick={() => void pickAndAddProject()}
+          title="Adicionar repositório local"
+          className="app-no-drag inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+        >
+          <FolderPlus className="size-3.5" />
+          <span>Adicionar</span>
+        </button>
+      </div>
+
+      {/* Projects & sessions list */}
+      <div className="scrollbar-sleek flex-1 overflow-y-auto px-2 pb-3">
+        {projects.length === 0 ? (
+          <div className="mx-1 mt-4 rounded-lg border border-dashed border-border p-4 text-center">
+            <FolderOpen className="mx-auto mb-2 size-5 text-muted-foreground" />
+            <p className="text-xs font-medium text-foreground">Nenhum repositório</p>
+            <p className="mt-1 text-2xs text-muted-foreground">
+              Adicione uma pasta local para iniciar chats com seus harnesses.
+            </p>
+            <button
+              type="button"
+              onClick={() => void pickAndAddProject()}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <FolderPlus className="size-3.5" />
+              Adicionar repositório
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {projects.map((project) => {
+              const projectSessions = sessions.filter((s) => s.projectId === project.id)
+              const isCollapsed = collapsedProjects[project.id] ?? false
+              const isPickerOpen = pickerProjectId === project.id
+
+              return (
+                <div key={project.id} className="relative">
+                  {/* Project row */}
+                  <div className="group flex items-center gap-1 rounded-md px-1.5 py-1 hover:bg-sidebar-accent/70">
+                    <button
+                      type="button"
+                      onClick={() => toggleProject(project.id)}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+                      )}
+                      {project.isGitRepo ? (
+                        <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />
+                      ) : (
+                        <FolderOpen className="size-3.5 shrink-0 text-muted-foreground" />
+                      )}
+                      <span className="truncate text-xs font-medium text-foreground">
+                        {project.name}
+                      </span>
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPickerProjectId(isPickerOpen ? null : project.id)
+                        }
+                        title="Novo chat neste repositório"
+                        className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                      >
+                        <Plus className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void removeProject(project.id)}
+                        title="Remover repositório"
+                        className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-destructive"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Subtle git branch line */}
+                  {project.isGitRepo && project.gitBranch && (
+                    <div className="flex items-center gap-1 pl-7 pr-2 pb-0.5 text-3xs text-muted-foreground">
+                      <GitBranch className="size-2.5 shrink-0" />
+                      <span className="truncate">{project.gitBranch}</span>
+                    </div>
+                  )}
+
+                  {/* Inline harness picker popover when clicking + */}
+                  {isPickerOpen && (
+                    <div className="mx-2 my-1 rounded-lg border border-border bg-popover p-1.5 shadow-md">
+                      <div className="px-1.5 pb-1 text-3xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Escolher harness
+                      </div>
+                      <div className="space-y-0.5">
+                        {harnesses.map((h) => (
+                          <button
+                            key={h.id}
+                            type="button"
+                            onClick={() => void handleNewChat(project.id, h.id)}
+                            className="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-xs hover:bg-accent"
+                          >
+                            <span className="font-medium text-popover-foreground">
+                              {h.label}
+                            </span>
+                            <span
+                              className={cn(
+                                'size-1.5 rounded-full',
+                                h.installed ? 'bg-status-success' : 'bg-muted-foreground/40'
+                              )}
+                              title={h.installed ? `Instalado (${h.executablePath})` : 'Não encontrado no PATH'}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Sessions under project */}
+                  {!isCollapsed && (
+                    <div className="mt-0.5 space-y-0.5 pl-4">
+                      {projectSessions.length === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleNewChat(project.id, defaultHarness)}
+                          className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-2xs text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
+                        >
+                          <Plus className="size-3" />
+                          <span>Iniciar chat ({HARNESS_SHORT_LABEL[defaultHarness]})</span>
+                        </button>
+                      ) : (
+                        projectSessions.map((session) => {
+                          const isActive = session.id === activeSessionId
+                          return (
+                            <div
+                              key={session.id}
+                              onClick={() => void selectSession(session.id)}
+                              className={cn(
+                                'group/session flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors',
+                                isActive
+                                  ? 'bg-sidebar-accent font-medium text-foreground'
+                                  : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'
+                              )}
+                            >
+                              {session.isRunning ? (
+                                <Loader2 className="size-3 shrink-0 animate-spin text-agent-working" />
+                              ) : (
+                                <MessageSquare className="size-3 shrink-0 opacity-70" />
+                              )}
+                              <span className="min-w-0 flex-1 truncate">{session.title}</span>
+                              <span className="shrink-0 rounded border border-border bg-background/40 px-1 py-0.25 text-3xs font-mono text-muted-foreground">
+                                {HARNESS_SHORT_LABEL[session.harnessId]}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  void deleteSession(session.id)
+                                }}
+                                title="Excluir chat"
+                                className="hidden rounded p-0.5 text-muted-foreground hover:text-destructive group-hover/session:inline-flex"
+                              >
+                                <Trash2 className="size-3" />
+                              </button>
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Bottom harness status & theme bar */}
+      <div className="border-t border-sidebar-border px-3 py-2">
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-3xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Harnesses locais
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handleRefreshHarnesses()}
+              title="Reescanear CLIs instalados"
+              className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            >
+              <RefreshCw className={cn('size-3', refreshingHarnesses && 'animate-spin')} />
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+              className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            >
+              {theme === 'dark' ? <Sun className="size-3" /> : <Moon className="size-3" />}
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {harnesses.map((h) => (
+            <div
+              key={h.id}
+              title={
+                h.installed
+                  ? `${h.label}: ${h.executablePath}${h.version ? ` (${h.version})` : ''}`
+                  : `${h.label}: binário "${h.binaryName}" não encontrado no PATH`
+              }
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/30 px-2 py-0.5 text-3xs text-muted-foreground"
+            >
+              <span
+                className={cn(
+                  'size-1.5 rounded-full',
+                  h.installed ? 'bg-status-success' : 'bg-muted-foreground/35'
+                )}
+              />
+              <span>{HARNESS_SHORT_LABEL[h.id]}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </aside>
+  )
+}

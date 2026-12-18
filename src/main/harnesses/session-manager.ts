@@ -1,0 +1,426 @@
+import { randomUUID } from 'node:crypto'
+import type {
+  ChatMessage,
+  ChatSession,
+  HarnessId,
+  HarnessStatus,
+  PendingPermissionRequest,
+  PermissionMode,
+  SessionStreamEvent,
+  ToolCallRecord
+} from '../../shared/types'
+import type { LocalStore } from '../storage/store'
+import { discoverHarnesses, resolveShellEnv } from './cli-discovery'
+import { AntigravityAdapter } from './antigravity-adapter'
+import { ClaudeAdapter } from './claude-adapter'
+import { CodexAdapter } from './codex-adapter'
+import type { AgentHarnessAdapter, NormalizedChatEvent, PermissionDecision } from './types'
+
+type PendingApprovalResolver = {
+  request: PendingPermissionRequest
+  resolve: (decision: PermissionDecision) => void
+}
+
+function createAdapter(harnessId: HarnessId): AgentHarnessAdapter {
+  switch (harnessId) {
+    case 'antigravity':
+      return new AntigravityAdapter()
+    case 'claude':
+      return new ClaudeAdapter()
+    case 'codex':
+      return new CodexAdapter()
+  }
+}
+
+export class SessionManager {
+  private readonly adapters = new Map<string, AgentHarnessAdapter>()
+  private readonly pendingPermissions = new Map<string, PendingApprovalResolver>()
+  private readonly liveMessages = new Map<string, ChatMessage[]>()
+  private harnessCache: HarnessStatus[] = []
+
+  constructor(
+    private readonly store: LocalStore,
+    private readonly emitEvent: (event: SessionStreamEvent) => void
+  ) {}
+
+  async refreshHarnesses(): Promise<HarnessStatus[]> {
+    this.harnessCache = await discoverHarnesses()
+    return this.harnessCache
+  }
+
+  async getHarnesses(): Promise<HarnessStatus[]> {
+    if (this.harnessCache.length === 0) {
+      return this.refreshHarnesses()
+    }
+    return this.harnessCache
+  }
+
+  listSessions(): ChatSession[] {
+    return this.store.listSessions()
+  }
+
+  getMessages(sessionId: string): ChatMessage[] {
+    const live = this.liveMessages.get(sessionId)
+    if (live) return live
+    return this.store.getMessages(sessionId)
+  }
+
+  getPendingPermissions(sessionId: string): PendingPermissionRequest[] {
+    const results: PendingPermissionRequest[] = []
+    for (const entry of this.pendingPermissions.values()) {
+      if (entry.request.sessionId === sessionId) {
+        results.push(entry.request)
+      }
+    }
+    return results
+  }
+
+  createSession(
+    projectId: string,
+    harnessId: HarnessId,
+    permissionMode: PermissionMode = 'ask'
+  ): ChatSession {
+    const project = this.store.getProject(projectId)
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`)
+    }
+    const now = Date.now()
+    const session: ChatSession = {
+      id: randomUUID(),
+      projectId,
+      harnessId,
+      title: 'Novo chat',
+      permissionMode,
+      isRunning: false,
+      createdAt: now,
+      updatedAt: now
+    }
+    this.store.upsertSession(session)
+    this.emitEvent({ type: 'session.updated', session })
+    return session
+  }
+
+  renameSession(sessionId: string, title: string): ChatSession | undefined {
+    const session = this.store.getSession(sessionId)
+    if (!session) return undefined
+    const updated: ChatSession = {
+      ...session,
+      title: title.trim() || session.title,
+      updatedAt: Date.now()
+    }
+    this.store.upsertSession(updated)
+    this.emitEvent({ type: 'session.updated', session: updated })
+    return updated
+  }
+
+  setPermissionMode(sessionId: string, permissionMode: PermissionMode): ChatSession | undefined {
+    const session = this.store.getSession(sessionId)
+    if (!session) return undefined
+    const updated: ChatSession = {
+      ...session,
+      permissionMode,
+      updatedAt: Date.now()
+    }
+    this.store.upsertSession(updated)
+    this.emitEvent({ type: 'session.updated', session: updated })
+    return updated
+  }
+
+  async deleteSession(sessionId: string): Promise<void> {
+    this.cancelPendingPermissionsForSession(sessionId)
+    const adapter = this.adapters.get(sessionId)
+    if (adapter) {
+      this.adapters.delete(sessionId)
+      await adapter.dispose()
+    }
+    this.liveMessages.delete(sessionId)
+    this.store.removeSession(sessionId)
+  }
+
+  async disposeProjectSessions(sessionIds: string[]): Promise<void> {
+    for (const sessionId of sessionIds) {
+      this.cancelPendingPermissionsForSession(sessionId)
+      const adapter = this.adapters.get(sessionId)
+      if (adapter) {
+        this.adapters.delete(sessionId)
+        await adapter.dispose()
+      }
+      this.liveMessages.delete(sessionId)
+    }
+  }
+
+  async sendMessage(sessionId: string, text: string): Promise<void> {
+    const trimmed = text.trim()
+    if (!trimmed) return
+
+    const session = this.store.getSession(sessionId)
+    if (!session) throw new Error(`Session not found: ${sessionId}`)
+    if (session.isRunning) throw new Error('A turn is already running in this session')
+
+    const project = this.store.getProject(session.projectId)
+    if (!project) throw new Error(`Project not found: ${session.projectId}`)
+
+    const harnesses = await this.getHarnesses()
+    const harnessStatus = harnesses.find((h) => h.id === session.harnessId)
+    if (!harnessStatus?.installed || !harnessStatus.executablePath) {
+      throw new Error(
+        `O CLI "${harnessStatus?.binaryName ?? session.harnessId}" não foi encontrado no PATH da máquina.`
+      )
+    }
+
+    const messages = [...this.getMessages(sessionId)]
+    this.liveMessages.set(sessionId, messages)
+
+    const userMsg: ChatMessage = {
+      id: randomUUID(),
+      sessionId,
+      role: 'user',
+      content: trimmed,
+      createdAt: Date.now()
+    }
+    messages.push(userMsg)
+    this.emitEvent({ type: 'message.created', sessionId, message: userMsg })
+
+    // Auto-title session from first user message
+    const autoTitle =
+      session.title === 'Novo chat'
+        ? trimmed.replace(/\s+/g, ' ').slice(0, 48) + (trimmed.length > 48 ? '…' : '')
+        : session.title
+
+    const assistantMsg: ChatMessage = {
+      id: randomUUID(),
+      sessionId,
+      role: 'assistant',
+      content: '',
+      thinking: '',
+      toolCalls: [],
+      createdAt: Date.now(),
+      streaming: true
+    }
+    messages.push(assistantMsg)
+    this.emitEvent({ type: 'message.created', sessionId, message: assistantMsg })
+
+    const runningSession: ChatSession = {
+      ...session,
+      title: autoTitle,
+      isRunning: true,
+      updatedAt: Date.now()
+    }
+    this.store.upsertSession(runningSession)
+    this.emitEvent({ type: 'session.updated', session: runningSession })
+
+    let adapter = this.adapters.get(sessionId)
+    if (!adapter) {
+      adapter = createAdapter(session.harnessId)
+      this.adapters.set(sessionId, adapter)
+    }
+
+    const env = await resolveShellEnv()
+
+    const handleEvent = (event: NormalizedChatEvent): void => {
+      this.applyEvent(sessionId, assistantMsg, event)
+    }
+
+    const handlePermissionRequest = async (input: {
+      title: string
+      description?: string
+      toolName?: string
+      inputPreview?: string
+      options: PendingPermissionRequest['options']
+    }): Promise<PermissionDecision> => {
+      const requestId = randomUUID()
+      const request: PendingPermissionRequest = {
+        requestId,
+        sessionId,
+        title: input.title,
+        description: input.description,
+        toolName: input.toolName,
+        inputPreview: input.inputPreview,
+        options: input.options,
+        createdAt: Date.now()
+      }
+
+      this.emitEvent({ type: 'permission.requested', request })
+
+      return new Promise<PermissionDecision>((resolve) => {
+        this.pendingPermissions.set(requestId, { request, resolve })
+      })
+    }
+
+    // Run turn asynchronously so IPC returns immediately while events stream
+    void adapter
+      .sendPrompt(
+        trimmed,
+        {
+          cwd: project.path,
+          executablePath: harnessStatus.executablePath,
+          env,
+          permissionMode: runningSession.permissionMode,
+          nativeSessionId: runningSession.nativeSessionId
+        },
+        {
+          onEvent: handleEvent,
+          onPermissionRequest: handlePermissionRequest
+        }
+      )
+      .finally(() => {
+        this.finalizeTurn(sessionId, assistantMsg)
+      })
+  }
+
+  async stopTurn(sessionId: string): Promise<void> {
+    this.cancelPendingPermissionsForSession(sessionId)
+    const adapter = this.adapters.get(sessionId)
+    if (adapter) {
+      await adapter.cancel()
+    }
+  }
+
+  respondPermission(requestId: string, optionId: string): void {
+    const entry = this.pendingPermissions.get(requestId)
+    if (!entry) return
+    this.pendingPermissions.delete(requestId)
+
+    const option =
+      entry.request.options.find((o) => o.id === optionId) ??
+      entry.request.options.find((o) => o.kind === 'deny') ?? {
+        id: optionId,
+        label: optionId,
+        kind: 'deny' as const
+      }
+
+    this.emitEvent({
+      type: 'permission.resolved',
+      sessionId: entry.request.sessionId,
+      requestId
+    })
+
+    entry.resolve({ optionId: option.id, kind: option.kind })
+  }
+
+  async disposeAll(): Promise<void> {
+    for (const sessionId of [...this.adapters.keys()]) {
+      this.cancelPendingPermissionsForSession(sessionId)
+      const adapter = this.adapters.get(sessionId)
+      this.adapters.delete(sessionId)
+      if (adapter) {
+        await adapter.dispose()
+      }
+    }
+  }
+
+  private applyEvent(
+    sessionId: string,
+    assistantMsg: ChatMessage,
+    event: NormalizedChatEvent
+  ): void {
+    if (event.type === 'session.ready') {
+      const current = this.store.getSession(sessionId)
+      if (current) {
+        const updated: ChatSession = {
+          ...current,
+          nativeSessionId: event.nativeSessionId,
+          model: event.model ?? current.model
+        }
+        this.store.upsertSession(updated)
+        this.emitEvent({ type: 'session.updated', session: updated })
+      }
+      return
+    }
+
+    if (event.type === 'message.delta') {
+      assistantMsg.content += event.text
+      this.emitEvent({ type: 'message.updated', sessionId, message: { ...assistantMsg } })
+      return
+    }
+
+    if (event.type === 'thinking.delta') {
+      assistantMsg.thinking = (assistantMsg.thinking ?? '') + event.text
+      this.emitEvent({ type: 'message.updated', sessionId, message: { ...assistantMsg } })
+      return
+    }
+
+    if (event.type === 'tool.started') {
+      const toolCalls = [...(assistantMsg.toolCalls ?? [])]
+      const existing = toolCalls.find((t) => t.id === event.toolCallId)
+      if (existing) {
+        existing.title = event.title
+        existing.input = event.input ?? existing.input
+      } else {
+        const record: ToolCallRecord = {
+          id: event.toolCallId,
+          title: event.title,
+          kind: event.kind,
+          status: 'running',
+          input: event.input
+        }
+        toolCalls.push(record)
+      }
+      assistantMsg.toolCalls = toolCalls
+      this.emitEvent({ type: 'message.updated', sessionId, message: { ...assistantMsg } })
+      return
+    }
+
+    if (event.type === 'tool.updated') {
+      const toolCalls = [...(assistantMsg.toolCalls ?? [])]
+      const existing = toolCalls.find((t) => t.id === event.toolCallId)
+      if (existing) {
+        if (event.title) existing.title = event.title
+        existing.status = event.status
+        if (event.output !== undefined) existing.output = event.output
+      } else {
+        toolCalls.push({
+          id: event.toolCallId,
+          title: event.title ?? 'Tool call',
+          status: event.status,
+          output: event.output
+        })
+      }
+      assistantMsg.toolCalls = toolCalls
+      this.emitEvent({ type: 'message.updated', sessionId, message: { ...assistantMsg } })
+      return
+    }
+
+    if (event.type === 'turn.error') {
+      assistantMsg.error = event.message
+      assistantMsg.streaming = false
+      this.emitEvent({ type: 'message.updated', sessionId, message: { ...assistantMsg } })
+      return
+    }
+
+    if (event.type === 'turn.completed') {
+      assistantMsg.streaming = false
+      this.emitEvent({ type: 'message.updated', sessionId, message: { ...assistantMsg } })
+    }
+  }
+
+  private finalizeTurn(sessionId: string, assistantMsg: ChatMessage): void {
+    assistantMsg.streaming = false
+    const messages = this.liveMessages.get(sessionId)
+    if (messages) {
+      this.store.saveMessages(sessionId, messages)
+    }
+    this.emitEvent({ type: 'message.updated', sessionId, message: { ...assistantMsg } })
+
+    const current = this.store.getSession(sessionId)
+    if (current && current.isRunning) {
+      const updated: ChatSession = {
+        ...current,
+        isRunning: false,
+        updatedAt: Date.now()
+      }
+      this.store.upsertSession(updated)
+      this.emitEvent({ type: 'session.updated', session: updated })
+    }
+  }
+
+  private cancelPendingPermissionsForSession(sessionId: string): void {
+    for (const [requestId, entry] of [...this.pendingPermissions.entries()]) {
+      if (entry.request.sessionId !== sessionId) continue
+      this.pendingPermissions.delete(requestId)
+      const denyOption = entry.request.options.find((o) => o.kind === 'deny')
+      this.emitEvent({ type: 'permission.resolved', sessionId, requestId })
+      entry.resolve({ optionId: denyOption?.id ?? 'deny', kind: 'deny' })
+    }
+  }
+}

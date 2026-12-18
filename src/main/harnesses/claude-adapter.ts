@@ -1,0 +1,189 @@
+import { query } from '@anthropic-ai/claude-agent-sdk'
+import type {
+  AgentHarnessAdapter,
+  HarnessSessionConfig,
+  HarnessTurnCallbacks
+} from './types'
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
+}
+
+function stringifyPreview(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value === 'string') return value
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
+export class ClaudeAdapter implements AgentHarnessAdapter {
+  readonly id = 'claude' as const
+  private activeAbort: AbortController | null = null
+  private sessionAllowedTools = new Set<string>()
+  private claudeSessionId: string | undefined
+
+  async sendPrompt(
+    prompt: string,
+    config: HarnessSessionConfig,
+    callbacks: HarnessTurnCallbacks
+  ): Promise<void> {
+    const abortController = new AbortController()
+    this.activeAbort = abortController
+
+    const resumeId = config.nativeSessionId ?? this.claudeSessionId
+    let emittedTextViaStream = false
+
+    try {
+      const options: Record<string, unknown> = {
+        cwd: config.cwd,
+        env: config.env,
+        pathToClaudeCodeExecutable: config.executablePath,
+        includePartialMessages: true,
+        abortController,
+        ...(resumeId ? { resume: resumeId } : {})
+      }
+
+      if (config.permissionMode === 'auto') {
+        options.permissionMode = 'bypassPermissions'
+        options.allowDangerouslySkipPermissions = true
+      } else {
+        options.permissionMode = 'default'
+        options.canUseTool = async (toolName: string, input: Record<string, unknown>) => {
+          if (this.sessionAllowedTools.has(toolName)) {
+            return { behavior: 'allow' as const, updatedInput: input }
+          }
+
+          const decision = await callbacks.onPermissionRequest({
+            title: `Permitir ${toolName}`,
+            toolName,
+            inputPreview: stringifyPreview(input),
+            options: [
+              { id: 'allow_once', label: 'Aprovar', kind: 'allow_once' },
+              { id: 'allow_session', label: 'Permitir na sessão', kind: 'allow_session' },
+              { id: 'deny', label: 'Recusar', kind: 'deny' }
+            ]
+          })
+
+          if (decision.kind === 'deny') {
+            return { behavior: 'deny' as const, message: 'Recusado pelo usuário.' }
+          }
+          if (decision.kind === 'allow_session') {
+            this.sessionAllowedTools.add(toolName)
+          }
+          return { behavior: 'allow' as const, updatedInput: input }
+        }
+      }
+
+      const stream = query({
+        prompt,
+        options: options as Parameters<typeof query>[0]['options']
+      })
+
+      for await (const rawMessage of stream) {
+        const msg = asRecord(rawMessage)
+        if (!msg) continue
+
+        if (typeof msg.session_id === 'string' && msg.session_id !== this.claudeSessionId) {
+          this.claudeSessionId = msg.session_id
+          callbacks.onEvent({
+            type: 'session.ready',
+            nativeSessionId: msg.session_id,
+            model: typeof msg.model === 'string' ? msg.model : undefined
+          })
+        }
+
+        if (msg.type === 'stream_event') {
+          const ev = asRecord(msg.event)
+          if (!ev) continue
+          if (ev.type === 'content_block_delta') {
+            const delta = asRecord(ev.delta)
+            if (delta?.type === 'text_delta' && typeof delta.text === 'string') {
+              emittedTextViaStream = true
+              callbacks.onEvent({ type: 'message.delta', text: delta.text })
+            } else if (delta?.type === 'thinking_delta' && typeof delta.thinking === 'string') {
+              callbacks.onEvent({ type: 'thinking.delta', text: delta.thinking })
+            }
+          }
+          continue
+        }
+
+        if (msg.type === 'assistant') {
+          const messageObj = asRecord(msg.message)
+          const content = Array.isArray(messageObj?.content) ? messageObj.content : []
+          for (const block of content) {
+            const b = asRecord(block)
+            if (!b) continue
+            if (b.type === 'text' && typeof b.text === 'string' && !emittedTextViaStream) {
+              callbacks.onEvent({ type: 'message.delta', text: b.text })
+            } else if (b.type === 'tool_use' && typeof b.id === 'string') {
+              callbacks.onEvent({
+                type: 'tool.started',
+                toolCallId: b.id,
+                title: typeof b.name === 'string' ? b.name : 'Tool',
+                kind: typeof b.name === 'string' ? b.name : undefined,
+                input: stringifyPreview(b.input)
+              })
+            }
+          }
+          continue
+        }
+
+        if (msg.type === 'user') {
+          const messageObj = asRecord(msg.message)
+          const content = Array.isArray(messageObj?.content) ? messageObj.content : []
+          for (const block of content) {
+            const b = asRecord(block)
+            if (!b || b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') continue
+            callbacks.onEvent({
+              type: 'tool.updated',
+              toolCallId: b.tool_use_id,
+              status: b.is_error === true ? 'failed' : 'completed',
+              output: stringifyPreview(b.content)
+            })
+          }
+          continue
+        }
+
+        if (msg.type === 'result') {
+          if (msg.is_error === true) {
+            const errText =
+              typeof msg.result === 'string' ? msg.result : 'Claude Code retornou um erro.'
+            callbacks.onEvent({ type: 'turn.error', message: errText })
+            return
+          }
+          callbacks.onEvent({
+            type: 'turn.completed',
+            stopReason: typeof msg.subtype === 'string' ? msg.subtype : undefined
+          })
+          return
+        }
+      }
+
+      callbacks.onEvent({ type: 'turn.completed' })
+    } catch (error) {
+      if (abortController.signal.aborted) {
+        callbacks.onEvent({ type: 'turn.completed', stopReason: 'cancelled' })
+      } else {
+        const message = error instanceof Error ? error.message : String(error)
+        callbacks.onEvent({ type: 'turn.error', message })
+      }
+    } finally {
+      if (this.activeAbort === abortController) {
+        this.activeAbort = null
+      }
+    }
+  }
+
+  async cancel(): Promise<void> {
+    this.activeAbort?.abort()
+  }
+
+  async dispose(): Promise<void> {
+    this.activeAbort?.abort()
+    this.activeAbort = null
+    this.sessionAllowedTools.clear()
+  }
+}

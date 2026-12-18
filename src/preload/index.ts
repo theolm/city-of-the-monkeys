@@ -1,0 +1,74 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { IPC_CHANNELS } from '../shared/ipc-channels'
+import type {
+  AppSnapshot,
+  ChatMessage,
+  ChatSession,
+  HarnessId,
+  HarnessStatus,
+  PendingPermissionRequest,
+  PermissionMode,
+  Project,
+  SessionStreamEvent
+} from '../shared/types'
+
+export type ElectronApi = {
+  getSnapshot: () => Promise<AppSnapshot>
+  refreshHarnesses: () => Promise<HarnessStatus[]>
+  pickAndAddProject: () => Promise<Project | null>
+  addProjectPath: (dirPath: string) => Promise<Project>
+  removeProject: (projectId: string) => Promise<{ removedSessionIds: string[] }>
+  refreshProjectGit: (projectId: string) => Promise<Project | undefined>
+  createSession: (
+    projectId: string,
+    harnessId: HarnessId,
+    permissionMode?: PermissionMode
+  ) => Promise<ChatSession>
+  deleteSession: (sessionId: string) => Promise<void>
+  renameSession: (sessionId: string, title: string) => Promise<ChatSession | undefined>
+  setPermissionMode: (
+    sessionId: string,
+    permissionMode: PermissionMode
+  ) => Promise<ChatSession | undefined>
+  getMessages: (sessionId: string) => Promise<ChatMessage[]>
+  getPendingPermissions: (sessionId: string) => Promise<PendingPermissionRequest[]>
+  sendMessage: (sessionId: string, text: string) => Promise<void>
+  stopTurn: (sessionId: string) => Promise<void>
+  respondPermission: (requestId: string, optionId: string) => Promise<void>
+  onSessionEvent: (listener: (event: SessionStreamEvent) => void) => () => void
+}
+
+const api: ElectronApi = {
+  getSnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_SNAPSHOT),
+  refreshHarnesses: () => ipcRenderer.invoke(IPC_CHANNELS.HARNESS_REFRESH),
+  pickAndAddProject: () => ipcRenderer.invoke(IPC_CHANNELS.PROJECT_PICK_AND_ADD),
+  addProjectPath: (dirPath) => ipcRenderer.invoke(IPC_CHANNELS.PROJECT_ADD_PATH, dirPath),
+  removeProject: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.PROJECT_REMOVE, projectId),
+  refreshProjectGit: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.PROJECT_REFRESH_GIT, projectId),
+  createSession: (projectId, harnessId, permissionMode) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_CREATE, projectId, harnessId, permissionMode),
+  deleteSession: (sessionId) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_DELETE, sessionId),
+  renameSession: (sessionId, title) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_RENAME, sessionId, title),
+  setPermissionMode: (sessionId, permissionMode) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_SET_PERMISSION_MODE, sessionId, permissionMode),
+  getMessages: (sessionId) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_MESSAGES, sessionId),
+  getPendingPermissions: (sessionId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_PENDING_PERMISSIONS, sessionId),
+  sendMessage: (sessionId, text) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_SEND_MESSAGE, sessionId, text),
+  stopTurn: (sessionId) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_STOP, sessionId),
+  respondPermission: (requestId, optionId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_RESPOND_PERMISSION, requestId, optionId),
+  onSessionEvent: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: SessionStreamEvent): void => {
+      listener(payload)
+    }
+    ipcRenderer.on(IPC_CHANNELS.SESSION_EVENT, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.SESSION_EVENT, handler)
+    }
+  }
+}
+
+contextBridge.exposeInMainWorld('api', api)
