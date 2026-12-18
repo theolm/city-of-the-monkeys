@@ -91,11 +91,22 @@ export function WorkflowView(): React.JSX.Element | null {
                 <FolderGit2 className="size-3 text-muted-foreground" />
                 {project.name}
               </span>
-              {project.isGitRepo && project.gitBranch && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 font-mono text-3xs text-muted-foreground">
+              {workflow.worktreeBranch ? (
+                <span
+                  title={`Worktree isolado: ${workflow.worktreePath}`}
+                  className="inline-flex items-center gap-1 rounded-full border border-status-success/40 bg-status-success/10 px-2 py-0.5 font-mono text-3xs text-status-success"
+                >
                   <GitBranch className="size-2.5" />
-                  {project.gitBranch}
+                  {workflow.worktreeBranch}
                 </span>
+              ) : (
+                project.isGitRepo &&
+                project.gitBranch && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 font-mono text-3xs text-muted-foreground">
+                    <GitBranch className="size-2.5" />
+                    {project.gitBranch}
+                  </span>
+                )
               )}
               <span className="text-muted-foreground/40">/</span>
             </>

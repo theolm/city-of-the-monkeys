@@ -74,6 +74,7 @@ export type ChatSession = {
   nativeSessionId?: string
   model?: string
   workflowId?: string
+  workingDir?: string
   isRunning: boolean
   createdAt: number
   updatedAt: number
@@ -152,6 +153,8 @@ export type WorkflowRun = {
   title: string
   goal: string
   templateId?: string
+  worktreePath?: string
+  worktreeBranch?: string
   status: WorkflowRunStatus
   currentStageIndex: number
   stages: WorkflowStageRun[]
@@ -164,6 +167,8 @@ export type CreateWorkflowInput = {
   title?: string
   goal: string
   templateId?: string
+  useWorktree?: boolean
+  worktreeBranch?: string
   stages: WorkflowStageDraft[]
   autoStart?: boolean
 }

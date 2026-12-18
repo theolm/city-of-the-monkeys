@@ -46,10 +46,24 @@ export type ElectronApi = {
   stopWorkflow: (workflowId: string) => Promise<void>
   saveWorkflowTemplate: (template: WorkflowTemplate) => Promise<WorkflowTemplate>
   deleteWorkflowTemplate: (templateId: string) => Promise<WorkflowTemplate[]>
-  getGitChanges: (projectId: string) => Promise<GitRepoChanges>
-  getGitFileDiff: (projectId: string, filePath: string, untracked?: boolean) => Promise<string>
-  revertGitFile: (projectId: string, filePath: string, untracked?: boolean) => Promise<void>
-  commitAllGit: (projectId: string, message: string) => Promise<{ sha: string }>
+  getGitChanges: (projectId: string, workflowId?: string) => Promise<GitRepoChanges>
+  getGitFileDiff: (
+    projectId: string,
+    filePath: string,
+    untracked?: boolean,
+    workflowId?: string
+  ) => Promise<string>
+  revertGitFile: (
+    projectId: string,
+    filePath: string,
+    untracked?: boolean,
+    workflowId?: string
+  ) => Promise<void>
+  commitAllGit: (
+    projectId: string,
+    message: string,
+    workflowId?: string
+  ) => Promise<{ sha: string }>
   onSessionEvent: (listener: (event: SessionStreamEvent) => void) => () => void
 }
 
@@ -86,13 +100,14 @@ const api: ElectronApi = {
     ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_SAVE_TEMPLATE, template),
   deleteWorkflowTemplate: (templateId) =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_DELETE_TEMPLATE, templateId),
-  getGitChanges: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_CHANGES, projectId),
-  getGitFileDiff: (projectId, filePath, untracked) =>
-    ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_FILE_DIFF, projectId, filePath, untracked),
-  revertGitFile: (projectId, filePath, untracked) =>
-    ipcRenderer.invoke(IPC_CHANNELS.GIT_REVERT_FILE, projectId, filePath, untracked),
-  commitAllGit: (projectId, message) =>
-    ipcRenderer.invoke(IPC_CHANNELS.GIT_COMMIT_ALL, projectId, message),
+  getGitChanges: (projectId, workflowId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_CHANGES, projectId, workflowId),
+  getGitFileDiff: (projectId, filePath, untracked, workflowId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_FILE_DIFF, projectId, filePath, untracked, workflowId),
+  revertGitFile: (projectId, filePath, untracked, workflowId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.GIT_REVERT_FILE, projectId, filePath, untracked, workflowId),
+  commitAllGit: (projectId, message, workflowId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.GIT_COMMIT_ALL, projectId, message, workflowId),
   onSessionEvent: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: SessionStreamEvent): void => {
       listener(payload)

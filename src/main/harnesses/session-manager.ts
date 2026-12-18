@@ -79,7 +79,7 @@ export class SessionManager {
     projectId: string,
     harnessId: HarnessId,
     permissionMode: PermissionMode = 'ask',
-    options?: { title?: string; workflowId?: string }
+    options?: { title?: string; workflowId?: string; workingDir?: string }
   ): ChatSession {
     const project = this.store.getProject(projectId)
     if (!project) {
@@ -93,6 +93,7 @@ export class SessionManager {
       title: options?.title ?? 'Novo chat',
       permissionMode,
       workflowId: options?.workflowId,
+      workingDir: options?.workingDir,
       isRunning: false,
       createdAt: now,
       updatedAt: now
@@ -269,7 +270,7 @@ export class SessionManager {
       .sendPrompt(
         trimmed,
         {
-          cwd: project.path,
+          cwd: runningSession.workingDir || project.path,
           executablePath: harnessStatus.executablePath,
           env,
           permissionMode: runningSession.permissionMode,

@@ -5,6 +5,7 @@ import { ChatView } from './components/chat/ChatView'
 import { WorkflowView } from './components/workflow/WorkflowView'
 import { NewWorkflowModal } from './components/workflow/NewWorkflowModal'
 import { ChangesPanel } from './components/changes/ChangesPanel'
+import { CommandPalette } from './components/command/CommandPalette'
 
 export function App(): React.JSX.Element {
   const init = useAppStore((s) => s.init)
@@ -36,10 +37,15 @@ export function App(): React.JSX.Element {
       <div className="flex flex-1 gap-1.5 overflow-hidden p-1.5 pl-0">
         {activeWorkflowId ? <WorkflowView /> : <ChatView />}
         {changesPanelOpen && activeProjectId && (
-          <ChangesPanel projectId={activeProjectId} refreshToken={changesRefreshToken} />
+          <ChangesPanel
+            projectId={activeProjectId}
+            workflowId={activeWorkflowId ?? undefined}
+            refreshToken={changesRefreshToken}
+          />
         )}
       </div>
       <NewWorkflowModal />
+      <CommandPalette />
     </div>
   )
 }

@@ -112,7 +112,7 @@ export function registerIpcHandlers(
     }
   )
 
-  ipcMain.handle(IPC_CHANNELS.WORKFLOW_CREATE, (_event, input: CreateWorkflowInput) => {
+  ipcMain.handle(IPC_CHANNELS.WORKFLOW_CREATE, async (_event, input: CreateWorkflowInput) => {
     return workflowRunner.createWorkflow(input)
   })
 
@@ -144,38 +144,53 @@ export function registerIpcHandlers(
     return workflowRunner.listTemplates()
   })
 
-  ipcMain.handle(IPC_CHANNELS.GIT_GET_CHANGES, async (_event, projectId: string) => {
+  const resolveGitDir = (projectId: string, workflowId?: string): string | null => {
     const project = projectService.listProjects().find((p) => p.id === projectId)
-    if (!project) {
-      return { isGitRepo: false, files: [], totalAdditions: 0, totalDeletions: 0 }
+    if (!project) return null
+    if (workflowId) {
+      const wf = workflowRunner.listWorkflows().find((w) => w.id === workflowId)
+      if (wf && wf.projectId === projectId && wf.worktreePath) {
+        return wf.worktreePath
+      }
     }
-    return getRepoChanges(project.path)
-  })
+    return project.path
+  }
+
+  ipcMain.handle(
+    IPC_CHANNELS.GIT_GET_CHANGES,
+    async (_event, projectId: string, workflowId?: string) => {
+      const dir = resolveGitDir(projectId, workflowId)
+      if (!dir) {
+        return { isGitRepo: false, files: [], totalAdditions: 0, totalDeletions: 0 }
+      }
+      return getRepoChanges(dir)
+    }
+  )
 
   ipcMain.handle(
     IPC_CHANNELS.GIT_GET_FILE_DIFF,
-    async (_event, projectId: string, filePath: string, untracked?: boolean) => {
-      const project = projectService.listProjects().find((p) => p.id === projectId)
-      if (!project) return ''
-      return getFileDiff(project.path, filePath, Boolean(untracked))
+    async (_event, projectId: string, filePath: string, untracked?: boolean, workflowId?: string) => {
+      const dir = resolveGitDir(projectId, workflowId)
+      if (!dir) return ''
+      return getFileDiff(dir, filePath, Boolean(untracked))
     }
   )
 
   ipcMain.handle(
     IPC_CHANNELS.GIT_REVERT_FILE,
-    async (_event, projectId: string, filePath: string, untracked?: boolean) => {
-      const project = projectService.listProjects().find((p) => p.id === projectId)
-      if (!project) throw new Error(`Project not found: ${projectId}`)
-      await revertFile(project.path, filePath, Boolean(untracked))
+    async (_event, projectId: string, filePath: string, untracked?: boolean, workflowId?: string) => {
+      const dir = resolveGitDir(projectId, workflowId)
+      if (!dir) throw new Error(`Project not found: ${projectId}`)
+      await revertFile(dir, filePath, Boolean(untracked))
     }
   )
 
   ipcMain.handle(
     IPC_CHANNELS.GIT_COMMIT_ALL,
-    async (_event, projectId: string, message: string) => {
-      const project = projectService.listProjects().find((p) => p.id === projectId)
-      if (!project) throw new Error(`Project not found: ${projectId}`)
-      return commitAll(project.path, message)
+    async (_event, projectId: string, message: string, workflowId?: string) => {
+      const dir = resolveGitDir(projectId, workflowId)
+      if (!dir) throw new Error(`Project not found: ${projectId}`)
+      return commitAll(dir, message)
     }
   )
 }

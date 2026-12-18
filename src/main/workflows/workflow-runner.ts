@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type {
   CreateWorkflowInput,
   SessionStreamEvent,
@@ -11,6 +13,7 @@ import type {
 import type { LocalStore } from '../storage/store'
 import type { SessionManager } from '../harnesses/session-manager'
 import { getRepoChanges } from '../projects/git-service'
+import { createWorkflowWorktree, removeWorkflowWorktree } from '../projects/worktree-service'
 
 const execFileAsync = promisify(execFile)
 const MAX_DIFF_CHARS = 16_000
@@ -85,11 +88,17 @@ export function buildStageHandoffPrompt(
 }
 
 export class WorkflowRunner {
+  private readonly worktreesRootDir: string
+
   constructor(
     private readonly store: LocalStore,
     private readonly sessionManager: SessionManager,
-    private readonly emitEvent: (event: SessionStreamEvent) => void
-  ) {}
+    private readonly emitEvent: (event: SessionStreamEvent) => void,
+    worktreesRootDir?: string
+  ) {
+    this.worktreesRootDir =
+      worktreesRootDir ?? join(homedir(), '.city-of-the-monkeys', 'worktrees')
+  }
 
   listWorkflows(): WorkflowRun[] {
     return this.store.listWorkflows()
@@ -110,7 +119,7 @@ export class WorkflowRunner {
     this.store.deleteWorkflowTemplate(templateId)
   }
 
-  createWorkflow(input: CreateWorkflowInput): WorkflowRun {
+  async createWorkflow(input: CreateWorkflowInput): Promise<WorkflowRun> {
     const project = this.store.getProject(input.projectId)
     if (!project) {
       throw new Error(`Project not found: ${input.projectId}`)
@@ -126,6 +135,19 @@ export class WorkflowRunner {
       input.title?.trim() ||
       goal.replace(/\s+/g, ' ').slice(0, 52) + (goal.length > 52 ? '…' : '')
 
+    let worktreePath: string | undefined
+    let worktreeBranch: string | undefined
+    if (input.useWorktree && project.isGitRepo) {
+      const preferredBranch = input.worktreeBranch?.trim() || `wf/${title}`
+      const created = await createWorkflowWorktree(
+        project.path,
+        this.worktreesRootDir,
+        preferredBranch
+      )
+      worktreePath = created.worktreePath
+      worktreeBranch = created.branch
+    }
+
     const stages: WorkflowStageRun[] = input.stages.map((draft, index) => {
       const session = this.sessionManager.createSession(
         input.projectId,
@@ -133,7 +155,8 @@ export class WorkflowRunner {
         draft.permissionMode,
         {
           title: `${index + 1}. ${draft.name}`,
-          workflowId
+          workflowId,
+          workingDir: worktreePath
         }
       )
       return {
@@ -150,6 +173,8 @@ export class WorkflowRunner {
       title,
       goal,
       templateId: input.templateId,
+      worktreePath,
+      worktreeBranch,
       status: 'draft',
       currentStageIndex: 0,
       stages,
@@ -178,11 +203,12 @@ export class WorkflowRunner {
     if (!project) throw new Error(`Project not found: ${workflow.projectId}`)
 
     const stage = workflow.stages[stageIndex]
+    const targetDir = workflow.worktreePath || project.path
 
     // Sync latest output from prior stages in case user conversed with them directly
     this.syncStageOutputsFromMessages(workflow, stageIndex)
 
-    const gitContext = stage.includeGitDiff ? await captureGitContext(project.path) : undefined
+    const gitContext = stage.includeGitDiff ? await captureGitContext(targetDir) : undefined
     const prompt = buildStageHandoffPrompt(workflow, stageIndex, gitContext)
 
     const runningStages = workflow.stages.map((s, idx) =>
@@ -216,7 +242,7 @@ export class WorkflowRunner {
         return
       }
 
-      const repoChanges = await getRepoChanges(project.path).catch(() => null)
+      const repoChanges = await getRepoChanges(targetDir).catch(() => null)
       const diffSummary =
         repoChanges && repoChanges.isGitRepo
           ? {
@@ -347,8 +373,13 @@ export class WorkflowRunner {
   }
 
   async deleteWorkflow(workflowId: string): Promise<void> {
+    const wf = this.store.getWorkflow(workflowId)
+    const project = wf ? this.store.getProject(wf.projectId) : undefined
     const sessionIds = this.store.removeWorkflow(workflowId)
     await this.sessionManager.disposeProjectSessions(sessionIds)
+    if (wf?.worktreePath && project) {
+      await removeWorkflowWorktree(project.path, wf.worktreePath)
+    }
     this.emitEvent({ type: 'workflow.deleted', workflowId })
   }
 

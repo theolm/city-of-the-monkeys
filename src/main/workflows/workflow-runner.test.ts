@@ -82,7 +82,7 @@ describe('WorkflowRunner', () => {
       const emitEvent = vi.fn()
       const runner = new WorkflowRunner(store, sessionManager, emitEvent)
 
-      const wf = runner.createWorkflow({
+      const wf = await runner.createWorkflow({
         projectId: 'proj-1',
         goal: 'Adicionar suporte a dark mode',
         autoStart: false,

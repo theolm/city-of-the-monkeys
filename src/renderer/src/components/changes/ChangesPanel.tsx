@@ -23,10 +23,15 @@ const STATUS_BADGE: Record<GitFileChange['status'], { letter: string; className:
 
 type ChangesPanelProps = {
   projectId: string
+  workflowId?: string
   refreshToken: number
 }
 
-export function ChangesPanel({ projectId, refreshToken }: ChangesPanelProps): React.JSX.Element {
+export function ChangesPanel({
+  projectId,
+  workflowId,
+  refreshToken
+}: ChangesPanelProps): React.JSX.Element {
   const toggleChangesPanel = useAppStore((s) => s.toggleChangesPanel)
   const injectComposerDraft = useAppStore((s) => s.injectComposerDraft)
   const refreshProjectGit = useAppStore((s) => s.refreshProjectGit)
@@ -45,7 +50,7 @@ export function ChangesPanel({ projectId, refreshToken }: ChangesPanelProps): Re
     setLoading(true)
     setError(null)
     try {
-      const next = await window.api.getGitChanges(projectId)
+      const next = await window.api.getGitChanges(projectId, workflowId)
       setChanges(next)
       setSelectedFile((prev) => {
         if (!prev) return next.files[0] ?? null
@@ -56,7 +61,7 @@ export function ChangesPanel({ projectId, refreshToken }: ChangesPanelProps): Re
     } finally {
       setLoading(false)
     }
-  }, [projectId])
+  }, [projectId, workflowId])
 
   useEffect(() => {
     void loadChanges()
@@ -70,7 +75,7 @@ export function ChangesPanel({ projectId, refreshToken }: ChangesPanelProps): Re
     let cancelled = false
     setLoadingDiff(true)
     void window.api
-      .getGitFileDiff(projectId, selectedFile.path, selectedFile.status === 'untracked')
+      .getGitFileDiff(projectId, selectedFile.path, selectedFile.status === 'untracked', workflowId)
       .then((diff) => {
         if (!cancelled) setFileDiff(diff)
       })
@@ -83,11 +88,11 @@ export function ChangesPanel({ projectId, refreshToken }: ChangesPanelProps): Re
     return () => {
       cancelled = true
     }
-  }, [projectId, selectedFile, refreshToken])
+  }, [projectId, workflowId, selectedFile, refreshToken])
 
   const handleRevert = async (file: GitFileChange): Promise<void> => {
     try {
-      await window.api.revertGitFile(projectId, file.path, file.status === 'untracked')
+      await window.api.revertGitFile(projectId, file.path, file.status === 'untracked', workflowId)
       await loadChanges()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -99,7 +104,7 @@ export function ChangesPanel({ projectId, refreshToken }: ChangesPanelProps): Re
     setCommitting(true)
     setError(null)
     try {
-      const { sha } = await window.api.commitAllGit(projectId, commitMessage.trim())
+      const { sha } = await window.api.commitAllGit(projectId, commitMessage.trim(), workflowId)
       setCommitMessage('')
       setCommitNotice(`Commit ${sha} criado`)
       setTimeout(() => setCommitNotice(null), 3000)

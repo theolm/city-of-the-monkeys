@@ -77,10 +77,15 @@ export function Sidebar(): React.JSX.Element {
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground select-none">
       {/* macOS titlebar drag area (leaves room for traffic lights) */}
-      <div className="app-drag-region flex h-10 shrink-0 items-center justify-end px-3">
-        <span className="text-2xs font-medium tracking-wide text-muted-foreground">
-          City of the Monkeys
-        </span>
+      <div className="app-drag-region flex h-10 shrink-0 items-center justify-end gap-1.5 px-3">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event('cotm:open-command-palette'))}
+          title="Abrir Command Palette (⌘K)"
+          className="app-no-drag inline-flex items-center gap-1 rounded border border-border bg-background/40 px-1.5 py-0.5 font-mono text-3xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+        >
+          <span>⌘K</span>
+        </button>
       </div>
 
       {/* Section header + Add repository button */}

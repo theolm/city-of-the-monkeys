@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookmarkPlus,
+  GitBranch,
   Layers,
   Play,
   Plus,
@@ -34,6 +35,10 @@ export function NewWorkflowModal(): React.JSX.Element | null {
   )
   const [goal, setGoal] = useState('')
   const [title, setTitle] = useState('')
+  const [useWorktree, setUseWorktree] = useState(false)
+  const [worktreeBranch, setWorktreeBranch] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [stages, setStages] = useState<WorkflowStageDraft[]>(() =>
     initialTemplate
       ? initialTemplate.stages.map((st) => ({
@@ -121,15 +126,25 @@ export function NewWorkflowModal(): React.JSX.Element | null {
   }
 
   const handleCreate = async (autoStart: boolean): Promise<void> => {
-    if (!goal.trim() || stages.length === 0) return
-    await createWorkflow({
-      projectId,
-      title: title.trim() || undefined,
-      goal: goal.trim(),
-      templateId: selectedTemplateId || undefined,
-      stages,
-      autoStart
-    })
+    if (!goal.trim() || stages.length === 0 || submitting) return
+    setSubmitting(true)
+    setSubmitError(null)
+    try {
+      await createWorkflow({
+        projectId,
+        title: title.trim() || undefined,
+        goal: goal.trim(),
+        templateId: selectedTemplateId || undefined,
+        useWorktree: project.isGitRepo ? useWorktree : false,
+        worktreeBranch: worktreeBranch.trim() || undefined,
+        stages,
+        autoStart
+      })
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -227,6 +242,38 @@ export function NewWorkflowModal(): React.JSX.Element | null {
                 className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
               />
             </div>
+
+            {project.isGitRepo && (
+              <div className="rounded-lg border border-border bg-background/40 p-2.5">
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={useWorktree}
+                    onChange={(e) => setUseWorktree(e.target.checked)}
+                    className="rounded border-input"
+                  />
+                  <GitBranch className="size-3.5 text-muted-foreground" />
+                  <span className="font-medium">Isolar em Git Worktree (branch própria)</span>
+                </label>
+                {useWorktree && (
+                  <div className="mt-2 pl-5">
+                    <input
+                      type="text"
+                      value={worktreeBranch}
+                      onChange={(e) => setWorktreeBranch(e.target.value)}
+                      placeholder="Nome da branch (opcional, ex.: wf/refatorar-auth)"
+                      className="w-full rounded-md border border-input bg-background px-2.5 py-1 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {submitError && (
+              <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {submitError}
+              </div>
+            )}
           </div>
 
           {/* Stages editor */}
@@ -391,12 +438,12 @@ export function NewWorkflowModal(): React.JSX.Element | null {
             </button>
             <button
               type="button"
-              disabled={!goal.trim()}
+              disabled={!goal.trim() || submitting}
               onClick={() => void handleCreate(true)}
               className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Play className="size-3 fill-current" />
-              Iniciar Workflow
+              {submitting ? 'Preparando...' : 'Iniciar Workflow'}
             </button>
           </div>
         </div>
