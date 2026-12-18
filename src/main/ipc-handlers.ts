@@ -1,19 +1,29 @@
 import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
-import type { AppSnapshot, HarnessId, PermissionMode } from '../shared/types'
+import type {
+  AppSnapshot,
+  CreateWorkflowInput,
+  HarnessId,
+  PermissionMode,
+  WorkflowTemplate
+} from '../shared/types'
 import type { ProjectService } from './projects/project-service'
 import type { SessionManager } from './harnesses/session-manager'
+import type { WorkflowRunner } from './workflows/workflow-runner'
 
 export function registerIpcHandlers(
   getWindow: () => BrowserWindow | null,
   projectService: ProjectService,
-  sessionManager: SessionManager
+  sessionManager: SessionManager,
+  workflowRunner: WorkflowRunner
 ): void {
   ipcMain.handle(IPC_CHANNELS.APP_GET_SNAPSHOT, async (): Promise<AppSnapshot> => {
     const harnesses = await sessionManager.getHarnesses()
     return {
       projects: projectService.listProjects(),
       sessions: sessionManager.listSessions(),
+      workflows: workflowRunner.listWorkflows(),
+      workflowTemplates: workflowRunner.listTemplates(),
       harnesses
     }
   })
@@ -100,4 +110,36 @@ export function registerIpcHandlers(
       sessionManager.respondPermission(requestId, optionId)
     }
   )
+
+  ipcMain.handle(IPC_CHANNELS.WORKFLOW_CREATE, (_event, input: CreateWorkflowInput) => {
+    return workflowRunner.createWorkflow(input)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.WORKFLOW_DELETE, async (_event, workflowId: string) => {
+    await workflowRunner.deleteWorkflow(workflowId)
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.WORKFLOW_RUN_STAGE,
+    async (_event, workflowId: string, stageIndex: number) => {
+      void workflowRunner.runStage(workflowId, stageIndex)
+    }
+  )
+
+  ipcMain.handle(IPC_CHANNELS.WORKFLOW_APPROVE_AND_ADVANCE, async (_event, workflowId: string) => {
+    await workflowRunner.approveAndAdvance(workflowId)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.WORKFLOW_STOP, async (_event, workflowId: string) => {
+    await workflowRunner.stopWorkflow(workflowId)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.WORKFLOW_SAVE_TEMPLATE, (_event, template: WorkflowTemplate) => {
+    return workflowRunner.saveTemplate(template)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.WORKFLOW_DELETE_TEMPLATE, (_event, templateId: string) => {
+    workflowRunner.deleteTemplate(templateId)
+    return workflowRunner.listTemplates()
+  })
 }

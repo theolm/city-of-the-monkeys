@@ -1,4 +1,12 @@
-import { AlertCircle, FolderGit2, FolderPlus, GitBranch, MessageSquarePlus, X } from 'lucide-react'
+import {
+  AlertCircle,
+  FolderGit2,
+  FolderPlus,
+  GitBranch,
+  Layers,
+  MessageSquarePlus,
+  X
+} from 'lucide-react'
 import type { HarnessId } from '@shared/types'
 import { useAppStore } from '@/store/app-store'
 import { MessageList } from './MessageList'
@@ -15,6 +23,7 @@ export function ChatView(): React.JSX.Element {
 
   const pickAndAddProject = useAppStore((s) => s.pickAndAddProject)
   const createSession = useAppStore((s) => s.createSession)
+  const openWorkflowModal = useAppStore((s) => s.openWorkflowModal)
   const setPermissionMode = useAppStore((s) => s.setPermissionMode)
   const sendMessage = useAppStore((s) => s.sendMessage)
   const stopTurn = useAppStore((s) => s.stopTurn)
@@ -54,14 +63,24 @@ export function ChatView(): React.JSX.Element {
               Adicionar repositório
             </button>
             {firstProject && (
-              <button
-                type="button"
-                onClick={() => void createSession(firstProject.id, installedHarness)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-3.5 py-2 text-xs font-medium text-secondary-foreground transition-colors hover:bg-accent"
-              >
-                <MessageSquarePlus className="size-3.5" />
-                Novo chat em {firstProject.name}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => openWorkflowModal(firstProject.id)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-3.5 py-2 text-xs font-medium text-secondary-foreground transition-colors hover:bg-accent"
+                >
+                  <Layers className="size-3.5" />
+                  Novo workflow em {firstProject.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void createSession(firstProject.id, installedHarness)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-3.5 py-2 text-xs font-medium text-secondary-foreground transition-colors hover:bg-accent"
+                >
+                  <MessageSquarePlus className="size-3.5" />
+                  Novo chat
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -92,6 +111,15 @@ export function ChatView(): React.JSX.Element {
         </div>
 
         <div className="app-no-drag flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openWorkflowModal(activeProject.id)}
+            title="Criar um workflow de etapas neste repositório"
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-2 py-0.5 text-3xs font-medium text-foreground transition-colors hover:bg-accent"
+          >
+            <Layers className="size-3" />
+            <span>Novo Workflow</span>
+          </button>
           {activeSession.model && (
             <span className="hidden rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-3xs text-muted-foreground sm:inline">
               {activeSession.model}

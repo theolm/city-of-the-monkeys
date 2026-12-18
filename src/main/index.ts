@@ -5,6 +5,7 @@ import type { SessionStreamEvent } from '../shared/types'
 import { LocalStore } from './storage/store'
 import { ProjectService } from './projects/project-service'
 import { SessionManager } from './harnesses/session-manager'
+import { WorkflowRunner } from './workflows/workflow-runner'
 import { registerIpcHandlers } from './ipc-handlers'
 
 let mainWindow: BrowserWindow | null = null
@@ -60,7 +61,8 @@ app.whenReady().then(() => {
   }
 
   sessionManager = new SessionManager(store, emitEvent)
-  registerIpcHandlers(() => mainWindow, projectService, sessionManager)
+  const workflowRunner = new WorkflowRunner(store, sessionManager, emitEvent)
+  registerIpcHandlers(() => mainWindow, projectService, sessionManager, workflowRunner)
 
   mainWindow = createWindow()
 

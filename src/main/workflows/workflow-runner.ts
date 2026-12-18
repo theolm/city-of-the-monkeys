@@ -1,0 +1,380 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { randomUUID } from 'node:crypto'
+import type {
+  CreateWorkflowInput,
+  SessionStreamEvent,
+  WorkflowRun,
+  WorkflowStageRun,
+  WorkflowTemplate
+} from '../../shared/types'
+import type { LocalStore } from '../storage/store'
+import type { SessionManager } from '../harnesses/session-manager'
+
+const execFileAsync = promisify(execFile)
+const MAX_DIFF_CHARS = 16_000
+const MAX_STAGE_OUTPUT_CHARS = 8_000
+
+async function captureGitContext(repoPath: string): Promise<string | undefined> {
+  try {
+    const [{ stdout: status }, { stdout: diff }] = await Promise.all([
+      execFileAsync('git', ['status', '--short'], { cwd: repoPath, timeout: 4_000 }),
+      execFileAsync('git', ['diff'], {
+        cwd: repoPath,
+        timeout: 6_000,
+        maxBuffer: 4 * 1024 * 1024
+      })
+    ])
+
+    const parts: string[] = []
+    if (status.trim()) {
+      parts.push(`### git status --short\n\`\`\`\n${status.trim()}\n\`\`\``)
+    }
+    if (diff.trim()) {
+      const truncated =
+        diff.length > MAX_DIFF_CHARS
+          ? `${diff.slice(0, MAX_DIFF_CHARS)}\n\n[... diff truncado em ${MAX_DIFF_CHARS} caracteres ...]`
+          : diff.trim()
+      parts.push(`### git diff\n\`\`\`diff\n${truncated}\n\`\`\``)
+    }
+    return parts.length > 0 ? parts.join('\n\n') : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function buildStageHandoffPrompt(
+  workflow: WorkflowRun,
+  stageIndex: number,
+  gitContext?: string
+): string {
+  const stage = workflow.stages[stageIndex]
+  const sections: string[] = []
+
+  sections.push(
+    `Você está executando a **Etapa ${stageIndex + 1} de ${workflow.stages.length}: ${stage.name}** de um workflow multi-agente.`
+  )
+  sections.push(`## Objetivo geral\n${workflow.goal}`)
+
+  if (stage.instruction.trim()) {
+    sections.push(`## Instruções desta etapa (${stage.name})\n${stage.instruction.trim()}`)
+  }
+
+  const priorStages = workflow.stages
+    .slice(0, stageIndex)
+    .filter((s) => Boolean(s.outputSummary?.trim()))
+
+  if (priorStages.length > 0) {
+    const historyBlocks = priorStages.map((s, idx) => {
+      const text = s.outputSummary!.trim()
+      const bounded =
+        text.length > MAX_STAGE_OUTPUT_CHARS
+          ? `${text.slice(0, MAX_STAGE_OUTPUT_CHARS)}\n\n[... saída truncada ...]`
+          : text
+      return `### Etapa ${idx + 1}: ${s.name} (${s.harnessId})\n${bounded}`
+    })
+    sections.push(`## Contexto das etapas anteriores\n${historyBlocks.join('\n\n')}`)
+  }
+
+  if (gitContext) {
+    sections.push(`## Estado atual do Git no repositório\n${gitContext}`)
+  }
+
+  return sections.join('\n\n')
+}
+
+export class WorkflowRunner {
+  constructor(
+    private readonly store: LocalStore,
+    private readonly sessionManager: SessionManager,
+    private readonly emitEvent: (event: SessionStreamEvent) => void
+  ) {}
+
+  listWorkflows(): WorkflowRun[] {
+    return this.store.listWorkflows()
+  }
+
+  listTemplates(): WorkflowTemplate[] {
+    return this.store.listWorkflowTemplates()
+  }
+
+  saveTemplate(template: WorkflowTemplate): WorkflowTemplate {
+    return this.store.saveWorkflowTemplate({
+      ...template,
+      id: template.id || `tpl-${randomUUID().slice(0, 8)}`
+    })
+  }
+
+  deleteTemplate(templateId: string): void {
+    this.store.deleteWorkflowTemplate(templateId)
+  }
+
+  createWorkflow(input: CreateWorkflowInput): WorkflowRun {
+    const project = this.store.getProject(input.projectId)
+    if (!project) {
+      throw new Error(`Project not found: ${input.projectId}`)
+    }
+    if (input.stages.length === 0) {
+      throw new Error('O workflow precisa ter ao menos uma etapa.')
+    }
+
+    const workflowId = randomUUID()
+    const now = Date.now()
+    const goal = input.goal.trim()
+    const title =
+      input.title?.trim() ||
+      goal.replace(/\s+/g, ' ').slice(0, 52) + (goal.length > 52 ? '…' : '')
+
+    const stages: WorkflowStageRun[] = input.stages.map((draft, index) => {
+      const session = this.sessionManager.createSession(
+        input.projectId,
+        draft.harnessId,
+        draft.permissionMode,
+        {
+          title: `${index + 1}. ${draft.name}`,
+          workflowId
+        }
+      )
+      return {
+        ...draft,
+        id: draft.id || randomUUID(),
+        sessionId: session.id,
+        status: 'pending'
+      }
+    })
+
+    const workflow: WorkflowRun = {
+      id: workflowId,
+      projectId: input.projectId,
+      title,
+      goal,
+      templateId: input.templateId,
+      status: 'draft',
+      currentStageIndex: 0,
+      stages,
+      createdAt: now,
+      updatedAt: now
+    }
+
+    this.store.upsertWorkflow(workflow)
+    this.emitEvent({ type: 'workflow.updated', workflow })
+
+    if (input.autoStart) {
+      void this.runStage(workflow.id, 0)
+    }
+
+    return workflow
+  }
+
+  async runStage(workflowId: string, stageIndex: number): Promise<void> {
+    const workflow = this.store.getWorkflow(workflowId)
+    if (!workflow) throw new Error(`Workflow not found: ${workflowId}`)
+    if (stageIndex < 0 || stageIndex >= workflow.stages.length) {
+      throw new Error(`Invalid stage index: ${stageIndex}`)
+    }
+
+    const project = this.store.getProject(workflow.projectId)
+    if (!project) throw new Error(`Project not found: ${workflow.projectId}`)
+
+    const stage = workflow.stages[stageIndex]
+
+    // Sync latest output from prior stages in case user conversed with them directly
+    this.syncStageOutputsFromMessages(workflow, stageIndex)
+
+    const gitContext = stage.includeGitDiff ? await captureGitContext(project.path) : undefined
+    const prompt = buildStageHandoffPrompt(workflow, stageIndex, gitContext)
+
+    const runningStages = workflow.stages.map((s, idx) =>
+      idx === stageIndex
+        ? {
+            ...s,
+            status: 'running' as const,
+            error: undefined,
+            startedAt: Date.now()
+          }
+        : s
+    )
+
+    const runningWorkflow: WorkflowRun = {
+      ...workflow,
+      status: 'running',
+      currentStageIndex: stageIndex,
+      stages: runningStages,
+      updatedAt: Date.now()
+    }
+    this.store.upsertWorkflow(runningWorkflow)
+    this.emitEvent({ type: 'workflow.updated', workflow: runningWorkflow })
+
+    try {
+      const result = await this.sessionManager.runTurnAndWait(stage.sessionId, prompt)
+      const latest = this.store.getWorkflow(workflowId)
+      if (!latest) return
+
+      if (result.error) {
+        this.markStageFailed(latest, stageIndex, result.error)
+        return
+      }
+
+      const isLastStage = stageIndex === latest.stages.length - 1
+      const currentStage = latest.stages[stageIndex]
+
+      if (isLastStage) {
+        const updated: WorkflowRun = {
+          ...latest,
+          status: 'completed',
+          stages: latest.stages.map((s, idx) =>
+            idx === stageIndex
+              ? {
+                  ...s,
+                  status: 'completed',
+                  outputSummary: result.content,
+                  completedAt: Date.now()
+                }
+              : s
+          ),
+          updatedAt: Date.now()
+        }
+        this.store.upsertWorkflow(updated)
+        this.emitEvent({ type: 'workflow.updated', workflow: updated })
+        return
+      }
+
+      if (currentStage.gate === 'auto') {
+        const updated: WorkflowRun = {
+          ...latest,
+          status: 'running',
+          stages: latest.stages.map((s, idx) =>
+            idx === stageIndex
+              ? {
+                  ...s,
+                  status: 'completed',
+                  outputSummary: result.content,
+                  completedAt: Date.now()
+                }
+              : s
+          ),
+          updatedAt: Date.now()
+        }
+        this.store.upsertWorkflow(updated)
+        this.emitEvent({ type: 'workflow.updated', workflow: updated })
+        void this.runStage(workflowId, stageIndex + 1)
+        return
+      }
+
+      // Human approval gate before advancing to next stage
+      const waiting: WorkflowRun = {
+        ...latest,
+        status: 'waiting_approval',
+        stages: latest.stages.map((s, idx) =>
+          idx === stageIndex
+            ? {
+                ...s,
+                status: 'waiting_approval',
+                outputSummary: result.content,
+                completedAt: Date.now()
+              }
+            : s
+        ),
+        updatedAt: Date.now()
+      }
+      this.store.upsertWorkflow(waiting)
+      this.emitEvent({ type: 'workflow.updated', workflow: waiting })
+    } catch (error) {
+      const latest = this.store.getWorkflow(workflowId)
+      if (!latest) return
+      const message = error instanceof Error ? error.message : String(error)
+      this.markStageFailed(latest, stageIndex, message)
+    }
+  }
+
+  async approveAndAdvance(workflowId: string): Promise<void> {
+    const workflow = this.store.getWorkflow(workflowId)
+    if (!workflow) throw new Error(`Workflow not found: ${workflowId}`)
+
+    const idx = workflow.currentStageIndex
+    const currentStage = workflow.stages[idx]
+    if (!currentStage) return
+
+    // Capture the latest assistant message in case user sent follow-up tweaks in this stage
+    const latestOutput = this.readLatestAssistantMessage(currentStage.sessionId) ?? currentStage.outputSummary
+
+    const isLast = idx === workflow.stages.length - 1
+    const updated: WorkflowRun = {
+      ...workflow,
+      status: isLast ? 'completed' : 'running',
+      currentStageIndex: isLast ? idx : idx + 1,
+      stages: workflow.stages.map((s, i) =>
+        i === idx
+          ? {
+              ...s,
+              status: 'completed',
+              outputSummary: latestOutput,
+              completedAt: Date.now()
+            }
+          : s
+      ),
+      updatedAt: Date.now()
+    }
+    this.store.upsertWorkflow(updated)
+    this.emitEvent({ type: 'workflow.updated', workflow: updated })
+
+    if (!isLast) {
+      void this.runStage(workflowId, idx + 1)
+    }
+  }
+
+  async stopWorkflow(workflowId: string): Promise<void> {
+    const workflow = this.store.getWorkflow(workflowId)
+    if (!workflow) return
+    const currentStage = workflow.stages[workflow.currentStageIndex]
+    if (currentStage) {
+      await this.sessionManager.stopTurn(currentStage.sessionId)
+    }
+  }
+
+  async deleteWorkflow(workflowId: string): Promise<void> {
+    const sessionIds = this.store.removeWorkflow(workflowId)
+    await this.sessionManager.disposeProjectSessions(sessionIds)
+    this.emitEvent({ type: 'workflow.deleted', workflowId })
+  }
+
+  private markStageFailed(workflow: WorkflowRun, stageIndex: number, message: string): void {
+    const failed: WorkflowRun = {
+      ...workflow,
+      status: 'failed',
+      stages: workflow.stages.map((s, idx) =>
+        idx === stageIndex
+          ? {
+              ...s,
+              status: 'failed',
+              error: message
+            }
+          : s
+      ),
+      updatedAt: Date.now()
+    }
+    this.store.upsertWorkflow(failed)
+    this.emitEvent({ type: 'workflow.updated', workflow: failed })
+  }
+
+  private syncStageOutputsFromMessages(workflow: WorkflowRun, upToExclusive: number): void {
+    for (let i = 0; i < upToExclusive; i++) {
+      const stage = workflow.stages[i]
+      const latest = this.readLatestAssistantMessage(stage.sessionId)
+      if (latest) {
+        stage.outputSummary = latest
+      }
+    }
+  }
+
+  private readLatestAssistantMessage(sessionId: string): string | undefined {
+    const msgs = this.sessionManager.getMessages(sessionId)
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i]
+      if (m.role === 'assistant' && m.content.trim()) {
+        return m.content.trim()
+      }
+    }
+    return undefined
+  }
+}

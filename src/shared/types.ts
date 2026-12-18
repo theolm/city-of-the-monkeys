@@ -73,9 +73,75 @@ export type ChatSession = {
   permissionMode: PermissionMode
   nativeSessionId?: string
   model?: string
+  workflowId?: string
   isRunning: boolean
   createdAt: number
   updatedAt: number
+}
+
+export type StageGateMode = 'human' | 'auto'
+
+export type WorkflowStageDraft = {
+  id: string
+  name: string
+  harnessId: HarnessId
+  permissionMode: PermissionMode
+  instruction: string
+  gate: StageGateMode
+  includeGitDiff: boolean
+}
+
+export type WorkflowTemplate = {
+  id: string
+  name: string
+  description: string
+  builtIn?: boolean
+  stages: WorkflowStageDraft[]
+}
+
+export type WorkflowStageStatus =
+  | 'pending'
+  | 'running'
+  | 'waiting_approval'
+  | 'completed'
+  | 'failed'
+
+export type WorkflowStageRun = WorkflowStageDraft & {
+  sessionId: string
+  status: WorkflowStageStatus
+  outputSummary?: string
+  error?: string
+  startedAt?: number
+  completedAt?: number
+}
+
+export type WorkflowRunStatus =
+  | 'draft'
+  | 'running'
+  | 'waiting_approval'
+  | 'completed'
+  | 'failed'
+
+export type WorkflowRun = {
+  id: string
+  projectId: string
+  title: string
+  goal: string
+  templateId?: string
+  status: WorkflowRunStatus
+  currentStageIndex: number
+  stages: WorkflowStageRun[]
+  createdAt: number
+  updatedAt: number
+}
+
+export type CreateWorkflowInput = {
+  projectId: string
+  title?: string
+  goal: string
+  templateId?: string
+  stages: WorkflowStageDraft[]
+  autoStart?: boolean
 }
 
 export type SessionStreamEvent =
@@ -84,9 +150,13 @@ export type SessionStreamEvent =
   | { type: 'message.updated'; sessionId: string; message: ChatMessage }
   | { type: 'permission.requested'; request: PendingPermissionRequest }
   | { type: 'permission.resolved'; sessionId: string; requestId: string }
+  | { type: 'workflow.updated'; workflow: WorkflowRun }
+  | { type: 'workflow.deleted'; workflowId: string }
 
 export type AppSnapshot = {
   projects: Project[]
   sessions: ChatSession[]
+  workflows: WorkflowRun[]
+  workflowTemplates: WorkflowTemplate[]
   harnesses: HarnessStatus[]
 }

@@ -4,12 +4,15 @@ import type {
   AppSnapshot,
   ChatMessage,
   ChatSession,
+  CreateWorkflowInput,
   HarnessId,
   HarnessStatus,
   PendingPermissionRequest,
   PermissionMode,
   Project,
-  SessionStreamEvent
+  SessionStreamEvent,
+  WorkflowRun,
+  WorkflowTemplate
 } from '../shared/types'
 
 export type ElectronApi = {
@@ -35,6 +38,13 @@ export type ElectronApi = {
   sendMessage: (sessionId: string, text: string) => Promise<void>
   stopTurn: (sessionId: string) => Promise<void>
   respondPermission: (requestId: string, optionId: string) => Promise<void>
+  createWorkflow: (input: CreateWorkflowInput) => Promise<WorkflowRun>
+  deleteWorkflow: (workflowId: string) => Promise<void>
+  runWorkflowStage: (workflowId: string, stageIndex: number) => Promise<void>
+  approveAndAdvanceWorkflow: (workflowId: string) => Promise<void>
+  stopWorkflow: (workflowId: string) => Promise<void>
+  saveWorkflowTemplate: (template: WorkflowTemplate) => Promise<WorkflowTemplate>
+  deleteWorkflowTemplate: (templateId: string) => Promise<WorkflowTemplate[]>
   onSessionEvent: (listener: (event: SessionStreamEvent) => void) => () => void
 }
 
@@ -60,6 +70,17 @@ const api: ElectronApi = {
   stopTurn: (sessionId) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_STOP, sessionId),
   respondPermission: (requestId, optionId) =>
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_RESPOND_PERMISSION, requestId, optionId),
+  createWorkflow: (input) => ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_CREATE, input),
+  deleteWorkflow: (workflowId) => ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_DELETE, workflowId),
+  runWorkflowStage: (workflowId, stageIndex) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_RUN_STAGE, workflowId, stageIndex),
+  approveAndAdvanceWorkflow: (workflowId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_APPROVE_AND_ADVANCE, workflowId),
+  stopWorkflow: (workflowId) => ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_STOP, workflowId),
+  saveWorkflowTemplate: (template) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_SAVE_TEMPLATE, template),
+  deleteWorkflowTemplate: (templateId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_DELETE_TEMPLATE, templateId),
   onSessionEvent: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: SessionStreamEvent): void => {
       listener(payload)

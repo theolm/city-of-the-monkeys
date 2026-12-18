@@ -1,18 +1,22 @@
 import { useState } from 'react'
 import {
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
   FolderGit2,
   FolderOpen,
   FolderPlus,
   GitBranch,
+  Layers,
   Loader2,
   MessageSquare,
   Moon,
   Plus,
   RefreshCw,
   Sun,
-  Trash2
+  Trash2,
+  XCircle
 } from 'lucide-react'
 import type { HarnessId } from '@shared/types'
 import { useAppStore } from '@/store/app-store'
@@ -27,8 +31,10 @@ const HARNESS_SHORT_LABEL: Record<HarnessId, string> = {
 export function Sidebar(): React.JSX.Element {
   const projects = useAppStore((s) => s.projects)
   const sessions = useAppStore((s) => s.sessions)
+  const workflows = useAppStore((s) => s.workflows)
   const harnesses = useAppStore((s) => s.harnesses)
   const activeSessionId = useAppStore((s) => s.activeSessionId)
+  const activeWorkflowId = useAppStore((s) => s.activeWorkflowId)
   const theme = useAppStore((s) => s.theme)
 
   const pickAndAddProject = useAppStore((s) => s.pickAndAddProject)
@@ -36,6 +42,9 @@ export function Sidebar(): React.JSX.Element {
   const createSession = useAppStore((s) => s.createSession)
   const selectSession = useAppStore((s) => s.selectSession)
   const deleteSession = useAppStore((s) => s.deleteSession)
+  const openWorkflowModal = useAppStore((s) => s.openWorkflowModal)
+  const selectWorkflow = useAppStore((s) => s.selectWorkflow)
+  const deleteWorkflow = useAppStore((s) => s.deleteWorkflow)
   const refreshHarnesses = useAppStore((s) => s.refreshHarnesses)
   const toggleTheme = useAppStore((s) => s.toggleTheme)
 
@@ -90,14 +99,28 @@ export function Sidebar(): React.JSX.Element {
         </button>
       </div>
 
-      {/* Projects & sessions list */}
+      {/* Prominent New Workflow CTA when at least one project exists */}
+      {projects.length > 0 && (
+        <div className="px-2.5 pb-2.5">
+          <button
+            type="button"
+            onClick={() => openWorkflowModal(projects[0].id)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition-colors hover:bg-sidebar-accent"
+          >
+            <Layers className="size-3.5" />
+            <span>Novo Workflow</span>
+          </button>
+        </div>
+      )}
+
+      {/* Projects, workflows & sessions list */}
       <div className="scrollbar-sleek flex-1 overflow-y-auto px-2 pb-3">
         {projects.length === 0 ? (
           <div className="mx-1 mt-4 rounded-lg border border-dashed border-border p-4 text-center">
             <FolderOpen className="mx-auto mb-2 size-5 text-muted-foreground" />
             <p className="text-xs font-medium text-foreground">Nenhum repositório</p>
             <p className="mt-1 text-2xs text-muted-foreground">
-              Adicione uma pasta local para iniciar chats com seus harnesses.
+              Adicione uma pasta local para iniciar chats ou workflows multi-agente.
             </p>
             <button
               type="button"
@@ -111,7 +134,10 @@ export function Sidebar(): React.JSX.Element {
         ) : (
           <div className="space-y-1.5">
             {projects.map((project) => {
-              const projectSessions = sessions.filter((s) => s.projectId === project.id)
+              const projectWorkflows = workflows.filter((w) => w.projectId === project.id)
+              const projectSessions = sessions.filter(
+                (s) => s.projectId === project.id && !s.workflowId
+              )
               const isCollapsed = collapsedProjects[project.id] ?? false
               const isPickerOpen = pickerProjectId === project.id
 
@@ -139,7 +165,15 @@ export function Sidebar(): React.JSX.Element {
                       </span>
                     </button>
 
-                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={() => openWorkflowModal(project.id)}
+                        title="Novo workflow de etapas"
+                        className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                      >
+                        <Layers className="size-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
@@ -199,55 +233,114 @@ export function Sidebar(): React.JSX.Element {
                     </div>
                   )}
 
-                  {/* Sessions under project */}
+                  {/* Workflows & Sessions under project */}
                   {!isCollapsed && (
                     <div className="mt-0.5 space-y-0.5 pl-4">
-                      {projectSessions.length === 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleNewChat(project.id, defaultHarness)}
-                          className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-2xs text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
-                        >
-                          <Plus className="size-3" />
-                          <span>Iniciar chat ({HARNESS_SHORT_LABEL[defaultHarness]})</span>
-                        </button>
-                      ) : (
-                        projectSessions.map((session) => {
-                          const isActive = session.id === activeSessionId
-                          return (
-                            <div
-                              key={session.id}
-                              onClick={() => void selectSession(session.id)}
-                              className={cn(
-                                'group/session flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors',
-                                isActive
-                                  ? 'bg-sidebar-accent font-medium text-foreground'
-                                  : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'
-                              )}
+                      {/* Workflows */}
+                      {projectWorkflows.map((wf) => {
+                        const isActive = wf.id === activeWorkflowId
+                        const completedCount = wf.stages.filter(
+                          (s) => s.status === 'completed'
+                        ).length
+                        return (
+                          <div
+                            key={wf.id}
+                            onClick={() => void selectWorkflow(wf.id)}
+                            className={cn(
+                              'group/wf flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors',
+                              isActive
+                                ? 'bg-sidebar-accent font-medium text-foreground'
+                                : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'
+                            )}
+                          >
+                            {wf.status === 'running' ? (
+                              <Loader2 className="size-3 shrink-0 animate-spin text-agent-working" />
+                            ) : wf.status === 'waiting_approval' ? (
+                              <Clock className="size-3 shrink-0 text-agent-question" />
+                            ) : wf.status === 'completed' ? (
+                              <CheckCircle2 className="size-3 shrink-0 text-status-success" />
+                            ) : wf.status === 'failed' ? (
+                              <XCircle className="size-3 shrink-0 text-destructive" />
+                            ) : (
+                              <Layers className="size-3 shrink-0 opacity-75" />
+                            )}
+                            <span className="min-w-0 flex-1 truncate">{wf.title}</span>
+                            <span className="shrink-0 rounded border border-border bg-background/40 px-1 py-0.25 font-mono text-3xs text-muted-foreground">
+                              {completedCount}/{wf.stages.length}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                void deleteWorkflow(wf.id)
+                              }}
+                              title="Excluir workflow"
+                              className="hidden rounded p-0.5 text-muted-foreground hover:text-destructive group-hover/wf:inline-flex"
                             >
-                              {session.isRunning ? (
-                                <Loader2 className="size-3 shrink-0 animate-spin text-agent-working" />
-                              ) : (
-                                <MessageSquare className="size-3 shrink-0 opacity-70" />
-                              )}
-                              <span className="min-w-0 flex-1 truncate">{session.title}</span>
-                              <span className="shrink-0 rounded border border-border bg-background/40 px-1 py-0.25 text-3xs font-mono text-muted-foreground">
-                                {HARNESS_SHORT_LABEL[session.harnessId]}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  void deleteSession(session.id)
-                                }}
-                                title="Excluir chat"
-                                className="hidden rounded p-0.5 text-muted-foreground hover:text-destructive group-hover/session:inline-flex"
-                              >
-                                <Trash2 className="size-3" />
-                              </button>
-                            </div>
-                          )
-                        })
+                              <Trash2 className="size-3" />
+                            </button>
+                          </div>
+                        )
+                      })}
+
+                      {/* Standalone chats */}
+                      {projectSessions.map((session) => {
+                        const isActive = session.id === activeSessionId
+                        return (
+                          <div
+                            key={session.id}
+                            onClick={() => void selectSession(session.id)}
+                            className={cn(
+                              'group/session flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors',
+                              isActive
+                                ? 'bg-sidebar-accent font-medium text-foreground'
+                                : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'
+                            )}
+                          >
+                            {session.isRunning ? (
+                              <Loader2 className="size-3 shrink-0 animate-spin text-agent-working" />
+                            ) : (
+                              <MessageSquare className="size-3 shrink-0 opacity-70" />
+                            )}
+                            <span className="min-w-0 flex-1 truncate">{session.title}</span>
+                            <span className="shrink-0 rounded border border-border bg-background/40 px-1 py-0.25 font-mono text-3xs text-muted-foreground">
+                              {HARNESS_SHORT_LABEL[session.harnessId]}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                void deleteSession(session.id)
+                              }}
+                              title="Excluir chat"
+                              className="hidden rounded p-0.5 text-muted-foreground hover:text-destructive group-hover/session:inline-flex"
+                            >
+                              <Trash2 className="size-3" />
+                            </button>
+                          </div>
+                        )
+                      })}
+
+                      {/* Quick actions if empty */}
+                      {projectWorkflows.length === 0 && projectSessions.length === 0 && (
+                        <div className="space-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => openWorkflowModal(project.id)}
+                            className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-2xs text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
+                          >
+                            <Layers className="size-3" />
+                            <span>Novo workflow de etapas</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleNewChat(project.id, defaultHarness)}
+                            className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-2xs text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
+                          >
+                            <Plus className="size-3" />
+                            <span>Novo chat ({HARNESS_SHORT_LABEL[defaultHarness]})</span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   )}

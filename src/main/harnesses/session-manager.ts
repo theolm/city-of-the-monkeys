@@ -78,7 +78,8 @@ export class SessionManager {
   createSession(
     projectId: string,
     harnessId: HarnessId,
-    permissionMode: PermissionMode = 'ask'
+    permissionMode: PermissionMode = 'ask',
+    options?: { title?: string; workflowId?: string }
   ): ChatSession {
     const project = this.store.getProject(projectId)
     if (!project) {
@@ -89,8 +90,9 @@ export class SessionManager {
       id: randomUUID(),
       projectId,
       harnessId,
-      title: 'Novo chat',
+      title: options?.title ?? 'Novo chat',
       permissionMode,
+      workflowId: options?.workflowId,
       isRunning: false,
       createdAt: now,
       updatedAt: now
@@ -150,8 +152,24 @@ export class SessionManager {
   }
 
   async sendMessage(sessionId: string, text: string): Promise<void> {
+    const turnPromise = await this.startTurn(sessionId, text)
+    void turnPromise
+  }
+
+  async runTurnAndWait(
+    sessionId: string,
+    text: string
+  ): Promise<{ content: string; error?: string }> {
+    const turnPromise = await this.startTurn(sessionId, text)
+    return turnPromise
+  }
+
+  private async startTurn(
+    sessionId: string,
+    text: string
+  ): Promise<Promise<{ content: string; error?: string }>> {
     const trimmed = text.trim()
-    if (!trimmed) return
+    if (!trimmed) return Promise.resolve({ content: '' })
 
     const session = this.store.getSession(sessionId)
     if (!session) throw new Error(`Session not found: ${sessionId}`)
@@ -247,8 +265,7 @@ export class SessionManager {
       })
     }
 
-    // Run turn asynchronously so IPC returns immediately while events stream
-    void adapter
+    const turnPromise = adapter
       .sendPrompt(
         trimmed,
         {
@@ -263,9 +280,15 @@ export class SessionManager {
           onPermissionRequest: handlePermissionRequest
         }
       )
+      .then(() => ({
+        content: assistantMsg.content,
+        error: assistantMsg.error
+      }))
       .finally(() => {
         this.finalizeTurn(sessionId, assistantMsg)
       })
+
+    return turnPromise
   }
 
   async stopTurn(sessionId: string): Promise<void> {

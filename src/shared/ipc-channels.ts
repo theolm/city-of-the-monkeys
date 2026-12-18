@@ -14,5 +14,12 @@ export const IPC_CHANNELS = {
   SESSION_SEND_MESSAGE: 'session:send-message',
   SESSION_STOP: 'session:stop',
   SESSION_RESPOND_PERMISSION: 'session:respond-permission',
+  WORKFLOW_CREATE: 'workflow:create',
+  WORKFLOW_DELETE: 'workflow:delete',
+  WORKFLOW_RUN_STAGE: 'workflow:run-stage',
+  WORKFLOW_APPROVE_AND_ADVANCE: 'workflow:approve-and-advance',
+  WORKFLOW_STOP: 'workflow:stop',
+  WORKFLOW_SAVE_TEMPLATE: 'workflow:save-template',
+  WORKFLOW_DELETE_TEMPLATE: 'workflow:delete-template',
   SESSION_EVENT: 'session:event'
 } as const
