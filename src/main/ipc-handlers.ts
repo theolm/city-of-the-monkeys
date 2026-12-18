@@ -1,4 +1,5 @@
-import { dialog, ipcMain, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
+import { writeFileSync } from 'node:fs'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import type {
   AppSnapshot,
@@ -9,8 +10,11 @@ import type {
 } from '../shared/types'
 import type { ProjectService } from './projects/project-service'
 import { commitAll, getFileDiff, getRepoChanges, revertFile } from './projects/git-service'
+import { createWorktreePullRequest, mergeWorktreeBranch } from './projects/worktree-service'
+import { resolveShellEnv } from './harnesses/cli-discovery'
 import type { SessionManager } from './harnesses/session-manager'
 import type { WorkflowRunner } from './workflows/workflow-runner'
+import { renderWorkflowMarkdown } from './workflows/workflow-export'
 
 export function registerIpcHandlers(
   getWindow: () => BrowserWindow | null,
@@ -142,6 +146,64 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.WORKFLOW_DELETE_TEMPLATE, (_event, templateId: string) => {
     workflowRunner.deleteTemplate(templateId)
     return workflowRunner.listTemplates()
+  })
+
+  ipcMain.handle(IPC_CHANNELS.WORKFLOW_MERGE_WORKTREE, async (_event, workflowId: string) => {
+    const wf = workflowRunner.listWorkflows().find((w) => w.id === workflowId)
+    if (!wf || !wf.worktreePath || !wf.worktreeBranch) {
+      throw new Error('Este workflow não está rodando em um Git Worktree isolado.')
+    }
+    const project = projectService.listProjects().find((p) => p.id === wf.projectId)
+    if (!project) throw new Error(`Project not found: ${wf.projectId}`)
+    return mergeWorktreeBranch(project.path, wf.worktreePath, wf.worktreeBranch)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.WORKFLOW_CREATE_PR, async (_event, workflowId: string) => {
+    const wf = workflowRunner.listWorkflows().find((w) => w.id === workflowId)
+    if (!wf || !wf.worktreePath || !wf.worktreeBranch) {
+      throw new Error('Este workflow não está rodando em um Git Worktree isolado.')
+    }
+    const project = projectService.listProjects().find((p) => p.id === wf.projectId)
+    if (!project) throw new Error(`Project not found: ${wf.projectId}`)
+    const env = await resolveShellEnv()
+    const body = renderWorkflowMarkdown(wf, project.name)
+    const result = await createWorktreePullRequest(
+      wf.worktreePath,
+      wf.worktreeBranch,
+      wf.title,
+      body,
+      env
+    )
+    if (result.url) {
+      void shell.openExternal(result.url)
+    }
+    return result
+  })
+
+  ipcMain.handle(IPC_CHANNELS.WORKFLOW_EXPORT_MARKDOWN, async (_event, workflowId: string) => {
+    const wf = workflowRunner.listWorkflows().find((w) => w.id === workflowId)
+    if (!wf) throw new Error(`Workflow not found: ${workflowId}`)
+    const project = projectService.listProjects().find((p) => p.id === wf.projectId)
+    const markdown = renderWorkflowMarkdown(wf, project?.name ?? 'Repositório')
+    const win = getWindow()
+    const defaultName = `${wf.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workflow'}.md`
+    const res = win
+      ? await dialog.showSaveDialog(win, {
+          title: 'Exportar relatório do workflow',
+          defaultPath: defaultName,
+          filters: [{ name: 'Markdown', extensions: ['md'] }]
+        })
+      : await dialog.showSaveDialog({
+          title: 'Exportar relatório do workflow',
+          defaultPath: defaultName,
+          filters: [{ name: 'Markdown', extensions: ['md'] }]
+        })
+
+    if (res.canceled || !res.filePath) {
+      return { savedPath: null }
+    }
+    writeFileSync(res.filePath, markdown, 'utf-8')
+    return { savedPath: res.filePath }
   })
 
   const resolveGitDir = (projectId: string, workflowId?: string): string | null => {

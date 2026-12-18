@@ -89,3 +89,81 @@ export async function removeWorkflowWorktree(
     }
   }
 }
+
+async function isWorkingTreeClean(dirPath: string): Promise<boolean> {
+  const { stdout } = await execFileAsync('git', ['status', '--porcelain'], {
+    cwd: dirPath,
+    timeout: 4_000
+  })
+  return stdout.trim().length === 0
+}
+
+export async function mergeWorktreeBranch(
+  repoPath: string,
+  worktreePath: string,
+  branch: string
+): Promise<{ mergedInto: string; sha: string }> {
+  if (!(await isWorkingTreeClean(worktreePath))) {
+    throw new Error(
+      'A worktree possui alterações não comitadas. Faça commit (no painel Diff) antes de fazer merge.'
+    )
+  }
+  if (!(await isWorkingTreeClean(repoPath))) {
+    throw new Error(
+      'O repositório principal possui alterações não comitadas. Limpe ou comite antes de fazer merge.'
+    )
+  }
+
+  const { stdout: currentBranchOut } = await execFileAsync(
+    'git',
+    ['symbolic-ref', '--short', 'HEAD'],
+    { cwd: repoPath, timeout: 3_000 }
+  )
+  const mergedInto = currentBranchOut.trim() || 'HEAD'
+
+  await execFileAsync(
+    'git',
+    ['merge', '--no-ff', branch, '-m', `Merge workflow branch '${branch}'`],
+    { cwd: repoPath, timeout: 15_000 }
+  )
+
+  const { stdout: shaOut } = await execFileAsync('git', ['rev-parse', '--short', 'HEAD'], {
+    cwd: repoPath,
+    timeout: 3_000
+  })
+
+  return { mergedInto, sha: shaOut.trim() }
+}
+
+export async function createWorktreePullRequest(
+  worktreePath: string,
+  branch: string,
+  title: string,
+  body: string,
+  env: Record<string, string>
+): Promise<{ url: string }> {
+  if (!(await isWorkingTreeClean(worktreePath))) {
+    throw new Error(
+      'A worktree possui alterações não comitadas. Faça commit (no painel Diff) antes de abrir o PR.'
+    )
+  }
+
+  await execFileAsync('git', ['push', '-u', 'origin', branch], {
+    cwd: worktreePath,
+    env,
+    timeout: 30_000
+  })
+
+  const { stdout } = await execFileAsync(
+    'gh',
+    ['pr', 'create', '--title', title, '--body', body],
+    {
+      cwd: worktreePath,
+      env,
+      timeout: 30_000
+    }
+  )
+
+  const url = stdout.trim().split('\n').pop()?.trim() ?? ''
+  return { url }
+}

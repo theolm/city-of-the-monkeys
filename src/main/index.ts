@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, Notification, shell } from 'electron'
 import { join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import type { SessionStreamEvent } from '../shared/types'
@@ -54,9 +54,48 @@ app.whenReady().then(() => {
   const store = new LocalStore(dataDir)
   const projectService = new ProjectService(store)
 
+  const lastWorkflowStatus = new Map<string, string>()
+
+  const notifyIfBackground = (title: string, body: string): void => {
+    if (!Notification.isSupported()) return
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) return
+    const notification = new Notification({ title, body })
+    notification.on('click', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore()
+        mainWindow.show()
+        mainWindow.focus()
+      }
+    })
+    notification.show()
+  }
+
   const emitEvent = (event: SessionStreamEvent): void => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC_CHANNELS.SESSION_EVENT, event)
+    }
+
+    if (event.type === 'permission.requested') {
+      notifyIfBackground('Aprovação necessária', event.request.title)
+      return
+    }
+
+    if (event.type === 'workflow.updated') {
+      const prevStatus = lastWorkflowStatus.get(event.workflow.id)
+      lastWorkflowStatus.set(event.workflow.id, event.workflow.status)
+      if (prevStatus === event.workflow.status) return
+
+      if (event.workflow.status === 'waiting_approval') {
+        const stage = event.workflow.stages[event.workflow.currentStageIndex]
+        notifyIfBackground(
+          'Etapa aguardando aprovação',
+          `${event.workflow.title} — ${stage?.name ?? 'Revisar'}`
+        )
+      } else if (event.workflow.status === 'completed') {
+        notifyIfBackground('Workflow concluído', event.workflow.title)
+      } else if (event.workflow.status === 'failed') {
+        notifyIfBackground('Workflow falhou', event.workflow.title)
+      }
     }
   }
 

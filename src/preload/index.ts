@@ -46,6 +46,9 @@ export type ElectronApi = {
   stopWorkflow: (workflowId: string) => Promise<void>
   saveWorkflowTemplate: (template: WorkflowTemplate) => Promise<WorkflowTemplate>
   deleteWorkflowTemplate: (templateId: string) => Promise<WorkflowTemplate[]>
+  mergeWorkflowWorktree: (workflowId: string) => Promise<{ mergedInto: string; sha: string }>
+  createWorkflowPullRequest: (workflowId: string) => Promise<{ url: string }>
+  exportWorkflowMarkdown: (workflowId: string) => Promise<{ savedPath: string | null }>
   getGitChanges: (projectId: string, workflowId?: string) => Promise<GitRepoChanges>
   getGitFileDiff: (
     projectId: string,
@@ -100,6 +103,12 @@ const api: ElectronApi = {
     ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_SAVE_TEMPLATE, template),
   deleteWorkflowTemplate: (templateId) =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_DELETE_TEMPLATE, templateId),
+  mergeWorkflowWorktree: (workflowId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_MERGE_WORKTREE, workflowId),
+  createWorkflowPullRequest: (workflowId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_CREATE_PR, workflowId),
+  exportWorkflowMarkdown: (workflowId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_EXPORT_MARKDOWN, workflowId),
   getGitChanges: (projectId, workflowId) =>
     ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_CHANGES, projectId, workflowId),
   getGitFileDiff: (projectId, filePath, untracked, workflowId) =>

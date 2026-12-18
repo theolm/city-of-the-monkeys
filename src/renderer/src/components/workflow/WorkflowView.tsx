@@ -1,12 +1,16 @@
+import { useState } from 'react'
 import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
   Circle,
   Clock,
+  Download,
   FileDiff,
   FolderGit2,
   GitBranch,
+  GitMerge,
+  GitPullRequest,
   Layers,
   Loader2,
   Play,
@@ -65,8 +69,56 @@ export function WorkflowView(): React.JSX.Element | null {
   const changesPanelOpen = useAppStore((s) => s.changesPanelOpen)
   const clearError = useAppStore((s) => s.clearError)
 
+  const [actionBusy, setActionBusy] = useState<'merge' | 'pr' | 'export' | null>(null)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+
   const workflow = workflows.find((w) => w.id === activeWorkflowId)
   if (!workflow) return null
+
+  const handleMergeWorktree = async (): Promise<void> => {
+    setActionBusy('merge')
+    setActionError(null)
+    setActionNotice(null)
+    try {
+      const res = await window.api.mergeWorkflowWorktree(workflow.id)
+      setActionNotice(`Merge concluído em "${res.mergedInto}" (${res.sha})`)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setActionBusy(null)
+    }
+  }
+
+  const handleCreatePr = async (): Promise<void> => {
+    setActionBusy('pr')
+    setActionError(null)
+    setActionNotice(null)
+    try {
+      const res = await window.api.createWorkflowPullRequest(workflow.id)
+      setActionNotice(res.url ? `PR criado: ${res.url}` : 'Pull Request criado no GitHub')
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setActionBusy(null)
+    }
+  }
+
+  const handleExportMarkdown = async (): Promise<void> => {
+    setActionBusy('export')
+    setActionError(null)
+    setActionNotice(null)
+    try {
+      const res = await window.api.exportWorkflowMarkdown(workflow.id)
+      if (res.savedPath) {
+        setActionNotice(`Relatório salvo em ${res.savedPath}`)
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setActionBusy(null)
+    }
+  }
 
   const project = projects.find((p) => p.id === workflow.projectId)
   const viewedStage = workflow.stages[stageIndex] ?? workflow.stages[0]
@@ -114,7 +166,49 @@ export function WorkflowView(): React.JSX.Element | null {
           <span className="truncate text-xs font-medium text-foreground">{workflow.title}</span>
         </div>
 
-        <div className="app-no-drag flex shrink-0 items-center gap-2">
+        <div className="app-no-drag flex shrink-0 items-center gap-1.5">
+          {workflow.worktreeBranch && (
+            <>
+              <button
+                type="button"
+                disabled={actionBusy !== null}
+                onClick={() => void handleMergeWorktree()}
+                title="Fazer merge desta branch na branch principal do repositório"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-2 py-0.5 text-3xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40"
+              >
+                {actionBusy === 'merge' ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <GitMerge className="size-3" />
+                )}
+                <span>Merge</span>
+              </button>
+              <button
+                type="button"
+                disabled={actionBusy !== null}
+                onClick={() => void handleCreatePr()}
+                title="Fazer push e abrir Pull Request via GitHub CLI (gh)"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-2 py-0.5 text-3xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40"
+              >
+                {actionBusy === 'pr' ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <GitPullRequest className="size-3" />
+                )}
+                <span>PR</span>
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            disabled={actionBusy !== null}
+            onClick={() => void handleExportMarkdown()}
+            title="Exportar relatório completo do workflow em Markdown"
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-2 py-0.5 text-3xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40"
+          >
+            <Download className="size-3" />
+            <span>.md</span>
+          </button>
           <button
             type="button"
             onClick={toggleChangesPanel}
@@ -264,16 +358,35 @@ export function WorkflowView(): React.JSX.Element | null {
         </div>
       </div>
 
-      {/* Optional top error banner */}
-      {errorBanner && (
-        <div className="flex items-center justify-between border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+      {/* Optional top notice / error banners */}
+      {actionNotice && (
+        <div className="flex items-center justify-between border-b border-status-success/30 bg-status-success/10 px-4 py-2 text-xs text-status-success">
           <div className="flex items-center gap-2">
-            <AlertCircle className="size-3.5 shrink-0" />
-            <span>{errorBanner}</span>
+            <CheckCircle2 className="size-3.5 shrink-0" />
+            <span className="truncate">{actionNotice}</span>
           </div>
           <button
             type="button"
-            onClick={clearError}
+            onClick={() => setActionNotice(null)}
+            className="rounded p-0.5 hover:bg-status-success/20"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+      {(errorBanner || actionError) && (
+        <div className="flex items-center justify-between border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-3.5 shrink-0" />
+            <span>{actionError ?? errorBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              clearError()
+              setActionError(null)
+            }}
             className="rounded p-0.5 hover:bg-destructive/20"
           >
             <X className="size-3.5" />

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   createWorkflowWorktree,
+  mergeWorktreeBranch,
   removeWorkflowWorktree,
   slugifyBranchName
 } from './worktree-service'
@@ -36,6 +37,19 @@ describe('worktree-service', () => {
       // Modify file in worktree; main repo stays clean
       writeFileSync(join(created.worktreePath, 'isolated.txt'), 'only in worktree\n', 'utf-8')
       expect(existsSync(join(repoDir, 'isolated.txt'))).toBe(false)
+
+      // Refuses merge while worktree has uncommitted changes
+      await expect(
+        mergeWorktreeBranch(repoDir, created.worktreePath, created.branch)
+      ).rejects.toThrow(/não comitadas/)
+
+      // Commit in worktree and merge back into main
+      execFileSync('git', ['add', '-A'], { cwd: created.worktreePath })
+      execFileSync('git', ['commit', '-m', 'add isolated'], { cwd: created.worktreePath })
+
+      const merged = await mergeWorktreeBranch(repoDir, created.worktreePath, created.branch)
+      expect(merged.mergedInto).toBe('main')
+      expect(existsSync(join(repoDir, 'isolated.txt'))).toBe(true)
 
       await removeWorkflowWorktree(repoDir, created.worktreePath)
       expect(existsSync(created.worktreePath)).toBe(false)
