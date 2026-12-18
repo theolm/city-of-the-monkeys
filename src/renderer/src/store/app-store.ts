@@ -25,6 +25,9 @@ type AppState = {
   activeWorkflowId: string | null
   activeWorkflowStageIndex: number
   workflowModalProjectId: string | null
+  changesPanelOpen: boolean
+  changesRefreshToken: number
+  composerDraftInjection: { id: number; text: string } | null
   messagesBySession: Record<string, ChatMessage[]>
   pendingPermissionsBySession: Record<string, PendingPermissionRequest[]>
   errorBanner: string | null
@@ -54,6 +57,8 @@ type AppState = {
   deleteWorkflow: (workflowId: string) => Promise<void>
   saveWorkflowTemplate: (template: WorkflowTemplate) => Promise<void>
   deleteWorkflowTemplate: (templateId: string) => Promise<void>
+  toggleChangesPanel: () => void
+  injectComposerDraft: (text: string) => void
 
   clearError: () => void
   applyStreamEvent: (event: SessionStreamEvent) => void
@@ -88,6 +93,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeWorkflowId: null,
   activeWorkflowStageIndex: 0,
   workflowModalProjectId: null,
+  changesPanelOpen: false,
+  changesRefreshToken: 0,
+  composerDraftInjection: null,
   messagesBySession: {},
   pendingPermissionsBySession: {},
   errorBanner: null,
@@ -331,16 +339,26 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ workflowTemplates })
   },
 
+  toggleChangesPanel: () => set((state) => ({ changesPanelOpen: !state.changesPanelOpen })),
+
+  injectComposerDraft: (text) =>
+    set({ composerDraftInjection: { id: Date.now(), text } }),
+
   clearError: () => set({ errorBanner: null }),
 
   applyStreamEvent: (event) => {
     if (event.type === 'session.updated') {
+      const prev = get().sessions.find((s) => s.id === event.session.id)
+      const finishedTurn = Boolean(prev?.isRunning && !event.session.isRunning)
       set((state) => {
         const exists = state.sessions.some((s) => s.id === event.session.id)
         const sessions = exists
           ? state.sessions.map((s) => (s.id === event.session.id ? event.session : s))
           : [event.session, ...state.sessions]
-        return { sessions }
+        return {
+          sessions,
+          ...(finishedTurn ? { changesRefreshToken: state.changesRefreshToken + 1 } : {})
+        }
       })
       return
     }

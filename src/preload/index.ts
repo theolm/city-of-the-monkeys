@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   ChatSession,
   CreateWorkflowInput,
+  GitRepoChanges,
   HarnessId,
   HarnessStatus,
   PendingPermissionRequest,
@@ -45,6 +46,10 @@ export type ElectronApi = {
   stopWorkflow: (workflowId: string) => Promise<void>
   saveWorkflowTemplate: (template: WorkflowTemplate) => Promise<WorkflowTemplate>
   deleteWorkflowTemplate: (templateId: string) => Promise<WorkflowTemplate[]>
+  getGitChanges: (projectId: string) => Promise<GitRepoChanges>
+  getGitFileDiff: (projectId: string, filePath: string, untracked?: boolean) => Promise<string>
+  revertGitFile: (projectId: string, filePath: string, untracked?: boolean) => Promise<void>
+  commitAllGit: (projectId: string, message: string) => Promise<{ sha: string }>
   onSessionEvent: (listener: (event: SessionStreamEvent) => void) => () => void
 }
 
@@ -81,6 +86,13 @@ const api: ElectronApi = {
     ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_SAVE_TEMPLATE, template),
   deleteWorkflowTemplate: (templateId) =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_DELETE_TEMPLATE, templateId),
+  getGitChanges: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_CHANGES, projectId),
+  getGitFileDiff: (projectId, filePath, untracked) =>
+    ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_FILE_DIFF, projectId, filePath, untracked),
+  revertGitFile: (projectId, filePath, untracked) =>
+    ipcRenderer.invoke(IPC_CHANNELS.GIT_REVERT_FILE, projectId, filePath, untracked),
+  commitAllGit: (projectId, message) =>
+    ipcRenderer.invoke(IPC_CHANNELS.GIT_COMMIT_ALL, projectId, message),
   onSessionEvent: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: SessionStreamEvent): void => {
       listener(payload)

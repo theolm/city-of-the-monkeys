@@ -10,6 +10,7 @@ import type {
 } from '../../shared/types'
 import type { LocalStore } from '../storage/store'
 import type { SessionManager } from '../harnesses/session-manager'
+import { getRepoChanges } from '../projects/git-service'
 
 const execFileAsync = promisify(execFile)
 const MAX_DIFF_CHARS = 16_000
@@ -215,6 +216,16 @@ export class WorkflowRunner {
         return
       }
 
+      const repoChanges = await getRepoChanges(project.path).catch(() => null)
+      const diffSummary =
+        repoChanges && repoChanges.isGitRepo
+          ? {
+              filesChanged: repoChanges.files.length,
+              additions: repoChanges.totalAdditions,
+              deletions: repoChanges.totalDeletions
+            }
+          : undefined
+
       const isLastStage = stageIndex === latest.stages.length - 1
       const currentStage = latest.stages[stageIndex]
 
@@ -228,6 +239,7 @@ export class WorkflowRunner {
                   ...s,
                   status: 'completed',
                   outputSummary: result.content,
+                  diffSummary,
                   completedAt: Date.now()
                 }
               : s
@@ -249,6 +261,7 @@ export class WorkflowRunner {
                   ...s,
                   status: 'completed',
                   outputSummary: result.content,
+                  diffSummary,
                   completedAt: Date.now()
                 }
               : s
@@ -271,6 +284,7 @@ export class WorkflowRunner {
                 ...s,
                 status: 'waiting_approval',
                 outputSummary: result.content,
+                diffSummary,
                 completedAt: Date.now()
               }
             : s

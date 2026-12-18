@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  FileDiff,
   FolderGit2,
   GitBranch,
   Layers,
@@ -60,6 +61,8 @@ export function WorkflowView(): React.JSX.Element | null {
   const sendMessage = useAppStore((s) => s.sendMessage)
   const stopTurn = useAppStore((s) => s.stopTurn)
   const respondPermission = useAppStore((s) => s.respondPermission)
+  const toggleChangesPanel = useAppStore((s) => s.toggleChangesPanel)
+  const changesPanelOpen = useAppStore((s) => s.changesPanelOpen)
   const clearError = useAppStore((s) => s.clearError)
 
   const workflow = workflows.find((w) => w.id === activeWorkflowId)
@@ -101,6 +104,20 @@ export function WorkflowView(): React.JSX.Element | null {
         </div>
 
         <div className="app-no-drag flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleChangesPanel}
+            title="Mostrar/ocultar painel de mudanças Git"
+            className={cn(
+              'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-3xs font-medium transition-colors',
+              changesPanelOpen
+                ? 'border-ring bg-accent text-foreground'
+                : 'border-border bg-background/60 text-foreground hover:bg-accent'
+            )}
+          >
+            <FileDiff className="size-3" />
+            <span>Diff</span>
+          </button>
           <span className="rounded-full border border-border bg-secondary px-2 py-0.5 text-3xs font-medium text-secondary-foreground">
             {workflow.status === 'completed'
               ? 'Concluído'
@@ -176,6 +193,22 @@ export function WorkflowView(): React.JSX.Element | null {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {viewedStage.diffSummary && viewedStage.diffSummary.filesChanged > 0 && (
+            <button
+              type="button"
+              onClick={toggleChangesPanel}
+              title="Abrir painel de diff"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background/70 px-2 py-1 font-mono text-3xs text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <span>{viewedStage.diffSummary.filesChanged} arq.</span>
+              {viewedStage.diffSummary.additions > 0 && (
+                <span className="text-status-success">+{viewedStage.diffSummary.additions}</span>
+              )}
+              {viewedStage.diffSummary.deletions > 0 && (
+                <span className="text-destructive">-{viewedStage.diffSummary.deletions}</span>
+              )}
+            </button>
+          )}
           {viewedStage.status === 'running' ? (
             <button
               type="button"

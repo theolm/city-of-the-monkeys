@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  FileDiff,
   FolderGit2,
   FolderPlus,
   GitBranch,
@@ -24,6 +25,8 @@ export function ChatView(): React.JSX.Element {
   const pickAndAddProject = useAppStore((s) => s.pickAndAddProject)
   const createSession = useAppStore((s) => s.createSession)
   const openWorkflowModal = useAppStore((s) => s.openWorkflowModal)
+  const toggleChangesPanel = useAppStore((s) => s.toggleChangesPanel)
+  const changesPanelOpen = useAppStore((s) => s.changesPanelOpen)
   const setPermissionMode = useAppStore((s) => s.setPermissionMode)
   const sendMessage = useAppStore((s) => s.sendMessage)
   const stopTurn = useAppStore((s) => s.stopTurn)
@@ -111,6 +114,19 @@ export function ChatView(): React.JSX.Element {
         </div>
 
         <div className="app-no-drag flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleChangesPanel}
+            title="Mostrar/ocultar painel de mudanças Git"
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-3xs font-medium transition-colors ${
+              changesPanelOpen
+                ? 'border-ring bg-accent text-foreground'
+                : 'border-border bg-background/60 text-foreground hover:bg-accent'
+            }`}
+          >
+            <FileDiff className="size-3" />
+            <span>Diff</span>
+          </button>
           <button
             type="button"
             onClick={() => openWorkflowModal(activeProject.id)}

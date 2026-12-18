@@ -106,10 +106,34 @@ export type WorkflowStageStatus =
   | 'completed'
   | 'failed'
 
+export type StageDiffSummary = {
+  filesChanged: number
+  additions: number
+  deletions: number
+}
+
+export type GitFileChangeStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked'
+
+export type GitFileChange = {
+  path: string
+  status: GitFileChangeStatus
+  additions: number
+  deletions: number
+}
+
+export type GitRepoChanges = {
+  isGitRepo: boolean
+  branch?: string
+  files: GitFileChange[]
+  totalAdditions: number
+  totalDeletions: number
+}
+
 export type WorkflowStageRun = WorkflowStageDraft & {
   sessionId: string
   status: WorkflowStageStatus
   outputSummary?: string
+  diffSummary?: StageDiffSummary
   error?: string
   startedAt?: number
   completedAt?: number

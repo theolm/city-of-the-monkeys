@@ -8,6 +8,7 @@ import type {
   WorkflowTemplate
 } from '../shared/types'
 import type { ProjectService } from './projects/project-service'
+import { commitAll, getFileDiff, getRepoChanges, revertFile } from './projects/git-service'
 import type { SessionManager } from './harnesses/session-manager'
 import type { WorkflowRunner } from './workflows/workflow-runner'
 
@@ -142,4 +143,39 @@ export function registerIpcHandlers(
     workflowRunner.deleteTemplate(templateId)
     return workflowRunner.listTemplates()
   })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_GET_CHANGES, async (_event, projectId: string) => {
+    const project = projectService.listProjects().find((p) => p.id === projectId)
+    if (!project) {
+      return { isGitRepo: false, files: [], totalAdditions: 0, totalDeletions: 0 }
+    }
+    return getRepoChanges(project.path)
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.GIT_GET_FILE_DIFF,
+    async (_event, projectId: string, filePath: string, untracked?: boolean) => {
+      const project = projectService.listProjects().find((p) => p.id === projectId)
+      if (!project) return ''
+      return getFileDiff(project.path, filePath, Boolean(untracked))
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.GIT_REVERT_FILE,
+    async (_event, projectId: string, filePath: string, untracked?: boolean) => {
+      const project = projectService.listProjects().find((p) => p.id === projectId)
+      if (!project) throw new Error(`Project not found: ${projectId}`)
+      await revertFile(project.path, filePath, Boolean(untracked))
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.GIT_COMMIT_ALL,
+    async (_event, projectId: string, message: string) => {
+      const project = projectService.listProjects().find((p) => p.id === projectId)
+      if (!project) throw new Error(`Project not found: ${projectId}`)
+      return commitAll(project.path, message)
+    }
+  )
 }

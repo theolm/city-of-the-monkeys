@@ -21,6 +21,7 @@ export function NewWorkflowModal(): React.JSX.Element | null {
   const closeWorkflowModal = useAppStore((s) => s.closeWorkflowModal)
   const createWorkflow = useAppStore((s) => s.createWorkflow)
   const saveWorkflowTemplate = useAppStore((s) => s.saveWorkflowTemplate)
+  const deleteWorkflowTemplate = useAppStore((s) => s.deleteWorkflowTemplate)
 
   const defaultInstalledHarness: HarnessId = useMemo(
     () => harnesses.find((h) => h.installed)?.id ?? 'antigravity',
@@ -165,22 +166,36 @@ export function NewWorkflowModal(): React.JSX.Element | null {
             </label>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
               {templates.map((tpl) => (
-                <button
+                <div
                   key={tpl.id}
-                  type="button"
                   onClick={() => applyTemplate(tpl.id)}
                   className={cn(
-                    'rounded-lg border p-2.5 text-left transition-colors',
+                    'group relative cursor-pointer rounded-lg border p-2.5 text-left transition-colors',
                     selectedTemplateId === tpl.id
                       ? 'border-ring bg-accent/60'
                       : 'border-border bg-background/40 hover:bg-accent/30'
                   )}
                 >
-                  <div className="truncate text-xs font-medium text-foreground">{tpl.name}</div>
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="truncate text-xs font-medium text-foreground">{tpl.name}</div>
+                    {!tpl.builtIn && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void deleteWorkflowTemplate(tpl.id)
+                        }}
+                        title="Excluir template customizado"
+                        className="rounded p-0.5 text-muted-foreground opacity-0 hover:text-destructive group-hover:opacity-100"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    )}
+                  </div>
                   <div className="mt-0.5 line-clamp-2 text-3xs text-muted-foreground">
                     {tpl.description}
                   </div>
-                </button>
+                </div>
               ))}
             </div>
           </div>

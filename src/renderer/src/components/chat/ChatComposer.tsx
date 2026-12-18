@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ArrowUp, Shield, ShieldOff, Square } from 'lucide-react'
 import type { HarnessStatus, PermissionMode } from '@shared/types'
+import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/cn'
 
 type ChatComposerProps = {
@@ -22,6 +23,15 @@ export function ChatComposer({
 }: ChatComposerProps): React.JSX.Element {
   const [draft, setDraft] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const composerDraftInjection = useAppStore((s) => s.composerDraftInjection)
+  const lastInjectedId = useRef<number>(0)
+
+  useEffect(() => {
+    if (!composerDraftInjection || composerDraftInjection.id === lastInjectedId.current) return
+    lastInjectedId.current = composerDraftInjection.id
+    setDraft((prev) => (prev ? `${prev}\n${composerDraftInjection.text}` : composerDraftInjection.text))
+    textareaRef.current?.focus()
+  }, [composerDraftInjection])
 
   const canSend = draft.trim().length > 0 && !isRunning && Boolean(harness?.installed)
 
