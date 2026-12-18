@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Check,
   LayoutTemplate,
+  PanelLeft,
   Plus,
   Save,
   Trash2
@@ -17,6 +18,8 @@ export function TemplatesView(): React.JSX.Element {
   const agents = useAppStore((s) => s.agents)
   const saveWorkflowTemplate = useAppStore((s) => s.saveWorkflowTemplate)
   const deleteWorkflowTemplate = useAppStore((s) => s.deleteWorkflowTemplate)
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
+  const toggleSidebar = useAppStore((s) => s.toggleSidebar)
 
   const defaultAgent = agents[0]
 
@@ -143,12 +146,27 @@ export function TemplatesView(): React.JSX.Element {
   }
 
   return (
-    <main className="flex h-full flex-1 flex-col overflow-hidden rounded-lg border border-border bg-chat-canvas">
-      <header className="app-drag-region flex h-10 shrink-0 items-center justify-between border-b border-border px-4">
+    <main className="flex h-full flex-1 flex-col overflow-hidden bg-background">
+      <header
+        className={cn(
+          'app-drag-region flex h-12 shrink-0 items-center justify-between border-b border-border px-5',
+          sidebarCollapsed && 'pl-[124px]'
+        )}
+      >
         <div className="flex items-center gap-2">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              title="Show sidebar"
+              className="app-no-drag inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <PanelLeft className="size-4" />
+            </button>
+          )}
           <LayoutTemplate className="size-3.5 text-muted-foreground" />
           <span className="text-xs font-semibold text-foreground">Workflow Templates</span>
-          <span className="rounded-full border border-border bg-muted px-1.5 py-0.25 font-mono text-3xs text-muted-foreground">
+          <span className="rounded-full border border-border bg-card px-1.5 py-0.25 font-mono text-3xs text-muted-foreground">
             {templates.length}
           </span>
         </div>

@@ -1,4 +1,13 @@
 import { create } from 'zustand'
+import {
+  applyThemeToDocument,
+  loadStoredColorScheme,
+  loadStoredThemeMode,
+  resolveThemeMode,
+  type ColorSchemeId,
+  type ResolvedTheme,
+  type ThemeMode
+} from '@/lib/themes'
 import type {
   AgentProfile,
   ChatMessage,
@@ -16,11 +25,14 @@ import type {
   WorkflowTemplate
 } from '@shared/types'
 
-export type MainView = 'workspace' | 'agents' | 'mcps' | 'templates'
+export type MainView = 'workspace' | 'agents' | 'mcps' | 'templates' | 'settings'
 
 type AppState = {
   initialized: boolean
-  theme: 'dark' | 'light'
+  theme: ResolvedTheme
+  themeMode: ThemeMode
+  colorScheme: ColorSchemeId
+  sidebarCollapsed: boolean
   activeView: MainView
   projects: Project[]
   sessions: ChatSession[]
@@ -43,7 +55,11 @@ type AppState = {
 
   init: () => Promise<void>
   setActiveView: (view: MainView) => void
+  setThemeMode: (mode: ThemeMode) => void
+  setColorScheme: (scheme: ColorSchemeId) => void
+  syncSystemTheme: () => void
   toggleTheme: () => void
+  toggleSidebar: () => void
   refreshHarnesses: () => Promise<void>
   pickAndAddProject: () => Promise<Project | null>
   removeProject: (projectId: string) => Promise<void>
@@ -96,9 +112,16 @@ async function loadSessionData(
   }))
 }
 
+const initialThemeMode = loadStoredThemeMode()
+const initialColorScheme = loadStoredColorScheme()
+const initialResolvedTheme = resolveThemeMode(initialThemeMode)
+
 export const useAppStore = create<AppState>((set, get) => ({
   initialized: false,
-  theme: 'dark',
+  theme: initialResolvedTheme,
+  themeMode: initialThemeMode,
+  colorScheme: initialColorScheme,
+  sidebarCollapsed: false,
   activeView: 'workspace',
   projects: [],
   sessions: [],
@@ -146,13 +169,29 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setActiveView: (view) => set({ activeView: view }),
 
-  toggleTheme: () => {
-    const next = get().theme === 'dark' ? 'light' : 'dark'
-    const root = document.documentElement
-    root.classList.toggle('dark', next === 'dark')
-    root.classList.toggle('light', next === 'light')
-    set({ theme: next })
+  setThemeMode: (mode) => {
+    const resolved = applyThemeToDocument(mode, get().colorScheme)
+    set({ themeMode: mode, theme: resolved })
   },
+
+  setColorScheme: (scheme) => {
+    const resolved = applyThemeToDocument(get().themeMode, scheme)
+    set({ colorScheme: scheme, theme: resolved })
+  },
+
+  syncSystemTheme: () => {
+    if (get().themeMode !== 'system') return
+    const resolved = applyThemeToDocument('system', get().colorScheme)
+    set({ theme: resolved })
+  },
+
+  toggleTheme: () => {
+    const next: ThemeMode = get().theme === 'dark' ? 'light' : 'dark'
+    const resolved = applyThemeToDocument(next, get().colorScheme)
+    set({ themeMode: next, theme: resolved })
+  },
+
+  toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
 
   refreshHarnesses: async () => {
     const harnesses = await window.api.refreshHarnesses()

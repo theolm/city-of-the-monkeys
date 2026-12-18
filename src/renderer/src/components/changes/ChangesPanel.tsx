@@ -121,9 +121,9 @@ export function ChangesPanel({
   }
 
   return (
-    <aside className="flex h-full w-[420px] shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-card">
+    <aside className="flex h-full w-[420px] shrink-0 flex-col overflow-hidden border-l border-border bg-float shadow-float">
       {/* Header */}
-      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-3">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
         <div className="flex items-center gap-2">
           <FileCode2 className="size-3.5 text-muted-foreground" />
           <span className="text-xs font-semibold text-foreground">Mudanças Git</span>

@@ -22,6 +22,7 @@ import type {
 
 export type ElectronApi = {
   getSnapshot: () => Promise<AppSnapshot>
+  setNativeTheme: (mode: 'system' | 'light' | 'dark') => Promise<void>
   refreshHarnesses: () => Promise<HarnessStatus[]>
   pickAndAddProject: () => Promise<Project | null>
   addProjectPath: (dirPath: string) => Promise<Project>
@@ -82,6 +83,7 @@ export type ElectronApi = {
 
 const api: ElectronApi = {
   getSnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_SNAPSHOT),
+  setNativeTheme: (mode) => ipcRenderer.invoke(IPC_CHANNELS.APP_SET_NATIVE_THEME, mode),
   refreshHarnesses: () => ipcRenderer.invoke(IPC_CHANNELS.HARNESS_REFRESH),
   pickAndAddProject: () => ipcRenderer.invoke(IPC_CHANNELS.PROJECT_PICK_AND_ADD),
   addProjectPath: (dirPath) => ipcRenderer.invoke(IPC_CHANNELS.PROJECT_ADD_PATH, dirPath),

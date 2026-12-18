@@ -7,12 +7,11 @@ import {
   Clock,
   Download,
   FileDiff,
-  FolderGit2,
   GitBranch,
   GitMerge,
   GitPullRequest,
-  Layers,
   Loader2,
+  PanelLeft,
   Play,
   RotateCcw,
   Square,
@@ -20,6 +19,7 @@ import {
   XCircle
 } from 'lucide-react'
 import type { HarnessId, WorkflowStageStatus } from '@shared/types'
+import { getProjectAccentColor } from '@/lib/themes'
 import { useAppStore } from '@/store/app-store'
 import { MessageList } from '@/components/chat/MessageList'
 import { ChatComposer } from '@/components/chat/ChatComposer'
@@ -67,6 +67,8 @@ export function WorkflowView(): React.JSX.Element | null {
   const respondPermission = useAppStore((s) => s.respondPermission)
   const toggleChangesPanel = useAppStore((s) => s.toggleChangesPanel)
   const changesPanelOpen = useAppStore((s) => s.changesPanelOpen)
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
+  const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const clearError = useAppStore((s) => s.clearError)
 
   const [actionBusy, setActionBusy] = useState<'merge' | 'pr' | 'export' | null>(null)
@@ -132,34 +134,32 @@ export function WorkflowView(): React.JSX.Element | null {
   const nextStage = workflow.stages[stageIndex + 1]
 
   return (
-    <main className="flex h-full flex-1 flex-col overflow-hidden rounded-lg border border-border bg-chat-canvas">
-      {/* Header */}
-      <header className="app-drag-region flex h-10 shrink-0 items-center justify-between border-b border-border px-4">
+    <main className="flex h-full flex-1 flex-col overflow-hidden bg-chat-canvas">
+      {/* Unified 48px Toolbar */}
+      <header
+        className={cn(
+          'app-drag-region flex h-12 shrink-0 items-center justify-between border-b border-border px-5',
+          sidebarCollapsed && 'pl-[124px]'
+        )}
+      >
         <div className="flex min-w-0 items-center gap-2">
-          <Layers className="size-3.5 shrink-0 text-muted-foreground" />
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              title="Show sidebar"
+              className="app-no-drag inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <PanelLeft className="size-4" />
+            </button>
+          )}
           {project && (
             <>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
-                <FolderGit2 className="size-3 text-muted-foreground" />
-                {project.name}
-              </span>
-              {workflow.worktreeBranch ? (
-                <span
-                  title={`Worktree isolado: ${workflow.worktreePath}`}
-                  className="inline-flex items-center gap-1 rounded-full border border-status-success/40 bg-status-success/10 px-2 py-0.5 font-mono text-3xs text-status-success"
-                >
-                  <GitBranch className="size-2.5" />
-                  {workflow.worktreeBranch}
-                </span>
-              ) : (
-                project.isGitRepo &&
-                project.gitBranch && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 font-mono text-3xs text-muted-foreground">
-                    <GitBranch className="size-2.5" />
-                    {project.gitBranch}
-                  </span>
-                )
-              )}
+              <span
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: getProjectAccentColor(project.id) }}
+              />
+              <span className="truncate text-xs text-muted-foreground">{project.name}</span>
               <span className="text-muted-foreground/40">/</span>
             </>
           )}
@@ -173,8 +173,8 @@ export function WorkflowView(): React.JSX.Element | null {
                 type="button"
                 disabled={actionBusy !== null}
                 onClick={() => void handleMergeWorktree()}
-                title="Fazer merge desta branch na branch principal do repositório"
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-2 py-0.5 text-3xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40"
+                title="Merge this branch into the repository's main branch"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-2xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40"
               >
                 {actionBusy === 'merge' ? (
                   <Loader2 className="size-3 animate-spin" />
@@ -187,8 +187,8 @@ export function WorkflowView(): React.JSX.Element | null {
                 type="button"
                 disabled={actionBusy !== null}
                 onClick={() => void handleCreatePr()}
-                title="Fazer push e abrir Pull Request via GitHub CLI (gh)"
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-2 py-0.5 text-3xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40"
+                title="Push and open a Pull Request via GitHub CLI (gh)"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-2xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40"
               >
                 {actionBusy === 'pr' ? (
                   <Loader2 className="size-3 animate-spin" />
@@ -203,8 +203,8 @@ export function WorkflowView(): React.JSX.Element | null {
             type="button"
             disabled={actionBusy !== null}
             onClick={() => void handleExportMarkdown()}
-            title="Exportar relatório completo do workflow em Markdown"
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-2 py-0.5 text-3xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40"
+            title="Export workflow report as Markdown"
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-2xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40"
           >
             <Download className="size-3" />
             <span>.md</span>
@@ -212,61 +212,88 @@ export function WorkflowView(): React.JSX.Element | null {
           <button
             type="button"
             onClick={toggleChangesPanel}
-            title="Mostrar/ocultar painel de mudanças Git"
+            title="Toggle Git changes panel"
             className={cn(
-              'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-3xs font-medium transition-colors',
+              'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-2xs font-medium transition-colors',
               changesPanelOpen
-                ? 'border-ring bg-accent text-foreground'
-                : 'border-border bg-background/60 text-foreground hover:bg-accent'
+                ? 'border-primary/40 bg-primary-soft text-primary'
+                : 'border-border bg-card text-foreground hover:bg-accent'
             )}
           >
             <FileDiff className="size-3" />
             <span>Diff</span>
           </button>
-          <span className="rounded-full border border-border bg-secondary px-2 py-0.5 text-3xs font-medium text-secondary-foreground">
-            {workflow.status === 'completed'
-              ? 'Concluído'
-              : workflow.status === 'running'
-                ? 'Executando'
-                : workflow.status === 'waiting_approval'
-                  ? 'Aguardando aprovação'
-                  : workflow.status === 'failed'
-                    ? 'Erro'
-                    : 'Rascunho'}
-          </span>
         </div>
       </header>
 
-      {/* Stage Stepper */}
-      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border bg-card/50 px-4 py-2">
-        {workflow.stages.map((st, idx) => {
-          const isSelected = idx === stageIndex
-          return (
-            <div key={st.id} className="flex shrink-0 items-center gap-1.5">
+      {/* Editorial Workflow Header + Underline Stage Tabs (Yogurt-inspired) */}
+      <div className="shrink-0 border-b border-border bg-background px-6 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-lg font-semibold tracking-tight text-foreground">
+            {workflow.title}
+          </h1>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {workflow.worktreeBranch ? (
+              <span
+                title={`Isolated worktree: ${workflow.worktreePath}`}
+                className="inline-flex items-center gap-1 rounded-md border border-status-success/35 bg-status-success/10 px-2 py-0.5 font-mono text-3xs text-status-success"
+              >
+                <GitBranch className="size-2.5" />
+                {workflow.worktreeBranch}
+              </span>
+            ) : (
+              project?.isGitRepo &&
+              project.gitBranch && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 font-mono text-3xs text-muted-foreground">
+                  <GitBranch className="size-2.5" />
+                  {project.gitBranch}
+                </span>
+              )
+            )}
+            <span className="rounded-md border border-border bg-card px-2 py-0.5 text-3xs font-medium text-muted-foreground">
+              {workflow.status === 'completed'
+                ? 'Completed'
+                : workflow.status === 'running'
+                  ? 'Running'
+                  : workflow.status === 'waiting_approval'
+                    ? 'Waiting approval'
+                    : workflow.status === 'failed'
+                      ? 'Failed'
+                      : 'Draft'}
+            </span>
+          </div>
+        </div>
+
+        {/* Underline Stage Tabs */}
+        <div className="mt-3 flex items-center gap-5 overflow-x-auto">
+          {workflow.stages.map((st, idx) => {
+            const isSelected = idx === stageIndex
+            return (
               <button
+                key={st.id}
                 type="button"
                 onClick={() => void selectWorkflowStage(idx)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors',
+                  'relative inline-flex shrink-0 items-center gap-1.5 pb-2.5 text-xs transition-colors',
                   isSelected
-                    ? 'border-ring bg-accent font-medium text-foreground'
-                    : 'border-border bg-background/40 text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'font-semibold text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
                 )}
               >
                 <StageStatusIcon status={st.status} />
                 <span>
                   {idx + 1}. {st.name}
                 </span>
-                <span className="rounded border border-border bg-background/60 px-1 font-mono text-3xs text-muted-foreground">
+                <span className="rounded bg-card px-1.5 py-0.25 font-mono text-3xs text-muted-foreground">
                   {HARNESS_SHORT[st.harnessId]}
                 </span>
+                {isSelected && (
+                  <span className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-primary" />
+                )}
               </button>
-              {idx < workflow.stages.length - 1 && (
-                <ArrowRight className="size-3 shrink-0 text-muted-foreground/40" />
-              )}
-            </div>
-          )
-        })}
+            )
+          })}
+        </div>
       </div>
 
       {/* Stage Gate / Control Bar */}

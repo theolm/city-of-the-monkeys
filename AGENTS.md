@@ -48,8 +48,9 @@ This is a lightweight Electron + React desktop application built with `electron-
 
 ## Design System & UI Rules
 
-- Follow the quiet, monochrome aesthetic inspired by `stablyai/orca`: neutral surfaces carry the chrome; color is reserved for state (`status-success`, `agent-working`, `agent-question`, `destructive`).
-- Use CSS custom properties defined in `src/renderer/src/assets/main.css` (and exposed in `@theme inline`). Avoid hardcoded hex colors in components so light and dark themes stay in parity.
+- Follow a calm, native macOS-first full-bleed layout (translucent vibrancy sidebar separated by a 1px hairline border from an opaque reading surface, unified 48px titlebar, editorial hierarchy, and underline stage tabs).
+- **Default Color Scheme**: **Midnight Indigo** (`midnight-indigo`), with user-selectable color schemes in Settings (`src/renderer/src/lib/themes.ts`) and full **System / Light / Dark** parity synced with Electron `nativeTheme`.
+- Use CSS custom properties defined in `src/renderer/src/assets/main.css` (and exposed in `@theme inline`). Avoid hardcoded hex colors in components so all color schemes and Light/Dark modes stay in parity.
 - Keep macOS titlebar areas draggable (`app-drag-region`) and mark interactive controls inside them with `app-no-drag`.
 - Use `lucide-react` for icons.
 

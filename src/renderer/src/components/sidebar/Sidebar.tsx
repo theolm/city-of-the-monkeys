@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
-  FolderGit2,
   FolderOpen,
   FolderPlus,
   GitBranch,
@@ -14,14 +13,18 @@ import {
   Loader2,
   MessageSquare,
   Moon,
+  PanelLeftClose,
   Plus,
   RefreshCw,
+  Search,
   Server,
+  Settings,
   Sun,
   Trash2,
   XCircle
 } from 'lucide-react'
 import type { HarnessId } from '@shared/types'
+import { getProjectAccentColor } from '@/lib/themes'
 import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/cn'
 
@@ -43,8 +46,10 @@ export function Sidebar(): React.JSX.Element {
   const mcpServers = useAppStore((s) => s.mcpServers)
   const workflowTemplates = useAppStore((s) => s.workflowTemplates)
   const theme = useAppStore((s) => s.theme)
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
 
   const setActiveView = useAppStore((s) => s.setActiveView)
+  const toggleSidebar = useAppStore((s) => s.toggleSidebar)
 
   const pickAndAddProject = useAppStore((s) => s.pickAndAddProject)
   const removeProject = useAppStore((s) => s.removeProject)
@@ -83,49 +88,69 @@ export function Sidebar(): React.JSX.Element {
     }
   }
 
+  if (sidebarCollapsed) {
+    return <></>
+  }
+
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground select-none">
-      {/* macOS titlebar drag area (leaves room for traffic lights) */}
-      <div className="app-drag-region flex h-10 shrink-0 items-center justify-end gap-1.5 px-3">
+    <aside className="flex h-full w-[244px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground select-none">
+      {/* Unified 48px macOS titlebar drag area (traffic lights + collapse button) */}
+      <div className="app-drag-region flex h-12 shrink-0 items-center justify-end px-3">
         <button
           type="button"
-          onClick={() => window.dispatchEvent(new Event('cotm:open-command-palette'))}
-          title="Abrir Command Palette (⌘K)"
-          className="app-no-drag inline-flex items-center gap-1 rounded border border-border bg-background/40 px-1.5 py-0.5 font-mono text-3xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+          onClick={toggleSidebar}
+          title="Hide sidebar"
+          className="app-no-drag inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
-          <span>⌘K</span>
+          <PanelLeftClose className="size-4" />
         </button>
       </div>
 
-      {/* Section header + Add repository button */}
-      <div className="flex items-center justify-between px-3 pb-2">
-        <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Repositórios
-        </span>
+      {/* Filled Search field (Yogurt-style) */}
+      <div className="px-3 pb-3">
         <button
           type="button"
-          onClick={() => void pickAndAddProject()}
-          title="Adicionar repositório local"
-          className="app-no-drag inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+          onClick={() => window.dispatchEvent(new Event('cotm:open-command-palette'))}
+          title="Search & commands (⌘K)"
+          className="app-no-drag flex h-8 w-full items-center justify-between rounded-lg border border-sidebar-field-border bg-sidebar-field px-2.5 text-xs text-muted-foreground transition-colors hover:border-input hover:text-foreground"
         >
-          <FolderPlus className="size-3.5" />
-          <span>Adicionar</span>
+          <span className="inline-flex items-center gap-2">
+            <Search className="size-3.5" />
+            <span>Search</span>
+          </span>
+          <span className="font-mono text-3xs opacity-70">⌘K</span>
         </button>
       </div>
 
       {/* Prominent New Workflow CTA when at least one project exists */}
       {projects.length > 0 && (
-        <div className="px-2.5 pb-2.5">
+        <div className="px-3 pb-3">
           <button
             type="button"
             onClick={() => openWorkflowModal(projects[0].id)}
-            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition-colors hover:bg-sidebar-accent"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-soft transition-opacity hover:opacity-92"
           >
             <Layers className="size-3.5" />
-            <span>Novo Workflow</span>
+            <span>New Workflow</span>
           </button>
         </div>
       )}
+
+      {/* Section header + Add repository button */}
+      <div className="flex items-center justify-between px-3.5 pb-1.5">
+        <span className="text-2xs font-medium text-muted-foreground">
+          Your repositories
+        </span>
+        <button
+          type="button"
+          onClick={() => void pickAndAddProject()}
+          title="Add local repository"
+          className="app-no-drag inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          <FolderPlus className="size-3.5" />
+          <span>Add</span>
+        </button>
+      </div>
 
       {/* Projects, workflows & sessions list */}
       <div className="scrollbar-sleek flex-1 overflow-y-auto px-2 pb-3">
@@ -170,7 +195,10 @@ export function Sidebar(): React.JSX.Element {
                         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
                       )}
                       {project.isGitRepo ? (
-                        <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />
+                        <span
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: getProjectAccentColor(project.id) }}
+                        />
                       ) : (
                         <FolderOpen className="size-3.5 shrink-0 text-muted-foreground" />
                       )}
@@ -412,7 +440,7 @@ export function Sidebar(): React.JSX.Element {
               'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors',
               activeView === 'templates'
                 ? 'bg-sidebar-accent font-medium text-foreground'
-                : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
             <span className="inline-flex items-center gap-2">
@@ -423,54 +451,67 @@ export function Sidebar(): React.JSX.Element {
               {workflowTemplates.length}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('settings')}
+            className={cn(
+              'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors',
+              activeView === 'settings'
+                ? 'bg-sidebar-accent font-medium text-foreground'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Settings className="size-3.5" />
+              <span>Settings</span>
+            </span>
+          </button>
         </div>
       </div>
 
-      {/* Bottom harness status & theme bar */}
-      <div className="border-t border-sidebar-border px-3 py-2">
-        <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-3xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Harnesses locais
-          </span>
-          <div className="flex items-center gap-1">
+      {/* Bottom harness status & quick theme toggle */}
+      <div className="border-t border-sidebar-border px-3 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {harnesses.map((h) => (
+              <div
+                key={h.id}
+                title={
+                  h.installed
+                    ? `${h.label}: ${h.executablePath}${h.version ? ` (${h.version})` : ''}`
+                    : `${h.label}: binary "${h.binaryName}" not found in PATH`
+                }
+                className="inline-flex items-center gap-1 text-2xs text-muted-foreground"
+              >
+                <span
+                  className={cn(
+                    'size-1.5 rounded-full',
+                    h.installed ? 'bg-status-success' : 'bg-muted-foreground/35'
+                  )}
+                />
+                <span>{HARNESS_SHORT_LABEL[h.id]}</span>
+              </div>
+            ))}
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               onClick={() => void handleRefreshHarnesses()}
-              title="Reescanear CLIs instalados"
-              className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+              title="Rescan installed CLIs"
+              className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               <RefreshCw className={cn('size-3', refreshingHarnesses && 'animate-spin')} />
             </button>
             <button
               type="button"
               onClick={toggleTheme}
-              title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
-              className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+              title={theme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'}
+              className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               {theme === 'dark' ? <Sun className="size-3" /> : <Moon className="size-3" />}
             </button>
           </div>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {harnesses.map((h) => (
-            <div
-              key={h.id}
-              title={
-                h.installed
-                  ? `${h.label}: ${h.executablePath}${h.version ? ` (${h.version})` : ''}`
-                  : `${h.label}: binário "${h.binaryName}" não encontrado no PATH`
-              }
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/30 px-2 py-0.5 text-3xs text-muted-foreground"
-            >
-              <span
-                className={cn(
-                  'size-1.5 rounded-full',
-                  h.installed ? 'bg-status-success' : 'bg-muted-foreground/35'
-                )}
-              />
-              <span>{HARNESS_SHORT_LABEL[h.id]}</span>
-            </div>
-          ))}
         </div>
       </div>
     </aside>

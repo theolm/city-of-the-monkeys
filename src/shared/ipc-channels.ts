@@ -1,5 +1,6 @@
 export const IPC_CHANNELS = {
   APP_GET_SNAPSHOT: 'app:get-snapshot',
+  APP_SET_NATIVE_THEME: 'app:set-native-theme',
   HARNESS_REFRESH: 'harness:refresh',
   PROJECT_PICK_AND_ADD: 'project:pick-and-add',
   PROJECT_ADD_PATH: 'project:add-path',

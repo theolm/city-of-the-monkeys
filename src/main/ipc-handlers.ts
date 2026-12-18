@@ -1,4 +1,4 @@
-import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, nativeTheme, shell, type BrowserWindow } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
@@ -45,6 +45,15 @@ export function registerIpcHandlers(
       harnesses
     }
   })
+
+  ipcMain.handle(
+    IPC_CHANNELS.APP_SET_NATIVE_THEME,
+    (_event, mode: 'system' | 'light' | 'dark'): void => {
+      if (mode === 'system' || mode === 'light' || mode === 'dark') {
+        nativeTheme.themeSource = mode
+      }
+    }
+  )
 
   ipcMain.handle(IPC_CHANNELS.HARNESS_REFRESH, async () => {
     const harnesses = await sessionManager.refreshHarnesses()

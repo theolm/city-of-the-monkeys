@@ -7,11 +7,14 @@ import {
   LayoutTemplate,
   MessageSquare,
   Moon,
+  Palette,
   RefreshCw,
   Search,
   Server,
+  Settings,
   Sun
 } from 'lucide-react'
+import { COLOR_SCHEMES } from '@/lib/themes'
 import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/cn'
 
@@ -34,6 +37,7 @@ export function CommandPalette(): React.JSX.Element | null {
   const workflows = useAppStore((s) => s.workflows)
   const sessions = useAppStore((s) => s.sessions)
   const theme = useAppStore((s) => s.theme)
+  const colorScheme = useAppStore((s) => s.colorScheme)
 
   const pickAndAddProject = useAppStore((s) => s.pickAndAddProject)
   const openWorkflowModal = useAppStore((s) => s.openWorkflowModal)
@@ -41,6 +45,7 @@ export function CommandPalette(): React.JSX.Element | null {
   const selectSession = useAppStore((s) => s.selectSession)
   const toggleChangesPanel = useAppStore((s) => s.toggleChangesPanel)
   const toggleTheme = useAppStore((s) => s.toggleTheme)
+  const setColorScheme = useAppStore((s) => s.setColorScheme)
   const refreshHarnesses = useAppStore((s) => s.refreshHarnesses)
   const setActiveView = useAppStore((s) => s.setActiveView)
 
@@ -95,6 +100,13 @@ export function CommandPalette(): React.JSX.Element | null {
         run: () => setActiveView('templates')
       },
       {
+        id: 'action-open-settings',
+        group: 'Preferences',
+        label: 'Open Settings & Appearance',
+        icon: <Settings className="size-3.5" />,
+        run: () => setActiveView('settings')
+      },
+      {
         id: 'action-add-repo',
         group: 'Ações',
         label: 'Adicionar repositório local',
@@ -123,6 +135,17 @@ export function CommandPalette(): React.JSX.Element | null {
         run: () => void refreshHarnesses()
       }
     ]
+
+    for (const scheme of COLOR_SCHEMES) {
+      list.push({
+        id: `scheme-${scheme.id}`,
+        group: 'Color Scheme',
+        label: `Color Scheme: ${scheme.name}`,
+        hint: scheme.id === colorScheme ? 'Active' : undefined,
+        icon: <Palette className="size-3.5" />,
+        run: () => setColorScheme(scheme.id)
+      })
+    }
 
     for (const p of projects) {
       list.push({
@@ -165,12 +188,14 @@ export function CommandPalette(): React.JSX.Element | null {
     workflows,
     sessions,
     theme,
+    colorScheme,
     pickAndAddProject,
     openWorkflowModal,
     selectWorkflow,
     selectSession,
     toggleChangesPanel,
     toggleTheme,
+    setColorScheme,
     refreshHarnesses,
     setActiveView
   ])

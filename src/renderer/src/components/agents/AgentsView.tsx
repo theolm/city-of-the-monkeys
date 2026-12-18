@@ -3,6 +3,7 @@ import {
   Bot,
   Check,
   Copy,
+  PanelLeft,
   Plus,
   RefreshCw,
   Save,
@@ -46,6 +47,8 @@ export function AgentsView(): React.JSX.Element {
   const deleteAgent = useAppStore((s) => s.deleteAgent)
   const refreshSkills = useAppStore((s) => s.refreshSkills)
   const setActiveView = useAppStore((s) => s.setActiveView)
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
+  const toggleSidebar = useAppStore((s) => s.toggleSidebar)
 
   const defaultHarness: HarnessId = harnesses.find((h) => h.installed)?.id ?? 'antigravity'
 
@@ -143,13 +146,28 @@ export function AgentsView(): React.JSX.Element {
   }
 
   return (
-    <main className="flex h-full flex-1 flex-col overflow-hidden rounded-lg border border-border bg-chat-canvas">
+    <main className="flex h-full flex-1 flex-col overflow-hidden bg-background">
       {/* Header */}
-      <header className="app-drag-region flex h-10 shrink-0 items-center justify-between border-b border-border px-4">
+      <header
+        className={cn(
+          'app-drag-region flex h-12 shrink-0 items-center justify-between border-b border-border px-5',
+          sidebarCollapsed && 'pl-[124px]'
+        )}
+      >
         <div className="flex items-center gap-2">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              title="Show sidebar"
+              className="app-no-drag inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <PanelLeft className="size-4" />
+            </button>
+          )}
           <Bot className="size-3.5 text-muted-foreground" />
           <span className="text-xs font-semibold text-foreground">Agents</span>
-          <span className="rounded-full border border-border bg-muted px-1.5 py-0.25 font-mono text-3xs text-muted-foreground">
+          <span className="rounded-full border border-border bg-card px-1.5 py-0.25 font-mono text-3xs text-muted-foreground">
             {agents.length}
           </span>
         </div>

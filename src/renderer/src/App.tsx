@@ -9,10 +9,12 @@ import { CommandPalette } from './components/command/CommandPalette'
 import { AgentsView } from './components/agents/AgentsView'
 import { McpServersView } from './components/mcp/McpServersView'
 import { TemplatesView } from './components/workflow/TemplatesView'
+import { SettingsView } from './components/settings/SettingsView'
 
 export function App(): React.JSX.Element {
   const init = useAppStore((s) => s.init)
   const applyStreamEvent = useAppStore((s) => s.applyStreamEvent)
+  const syncSystemTheme = useAppStore((s) => s.syncSystemTheme)
   const activeView = useAppStore((s) => s.activeView)
   const activeWorkflowId = useAppStore((s) => s.activeWorkflowId)
   const activeSessionId = useAppStore((s) => s.activeSessionId)
@@ -29,6 +31,13 @@ export function App(): React.JSX.Element {
     return unsubscribe
   }, [init, applyStreamEvent])
 
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = (): void => syncSystemTheme()
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [syncSystemTheme])
+
   const activeProjectId = activeWorkflowId
     ? workflows.find((w) => w.id === activeWorkflowId)?.projectId ?? null
     : activeSessionId
@@ -39,13 +48,14 @@ export function App(): React.JSX.Element {
     if (activeView === 'agents') return <AgentsView />
     if (activeView === 'mcps') return <McpServersView />
     if (activeView === 'templates') return <TemplatesView />
+    if (activeView === 'settings') return <SettingsView />
     return activeWorkflowId ? <WorkflowView /> : <ChatView />
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-shell-frame">
+    <div className="relative flex h-screen w-screen overflow-hidden bg-transparent">
       <Sidebar />
-      <div className="flex flex-1 gap-1.5 overflow-hidden p-1.5 pl-0">
+      <div className="relative flex min-w-0 flex-1 overflow-hidden bg-background">
         {renderMain()}
         {activeView === 'workspace' && changesPanelOpen && activeProjectId && (
           <ChangesPanel

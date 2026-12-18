@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Notification, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, Notification, shell } from 'electron'
 import { join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import type { SessionStreamEvent } from '../shared/types'
@@ -12,15 +12,18 @@ let mainWindow: BrowserWindow | null = null
 let sessionManager: SessionManager | null = null
 
 function createWindow(): BrowserWindow {
+  const isMac = process.platform === 'darwin'
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 860,
     minHeight: 560,
     show: false,
-    backgroundColor: '#161618',
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: process.platform === 'darwin' ? { x: 14, y: 12 } : undefined,
+    backgroundColor: isMac ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#15161D' : '#FAFAFC',
+    vibrancy: isMac ? 'under-window' : undefined,
+    visualEffectState: isMac ? 'followWindow' : undefined,
+    titleBarStyle: isMac ? 'hiddenInset' : 'default',
+    trafficLightPosition: isMac ? { x: 16, y: 17 } : undefined,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
