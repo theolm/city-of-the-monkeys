@@ -4,7 +4,29 @@ import type {
   HarnessSessionConfig,
   HarnessTurnCallbacks
 } from './types'
-import type { PermissionOption, ToolCallStatus } from '../../shared/types'
+import type { McpServerConfig, PermissionOption, ToolCallStatus } from '../../shared/types'
+
+function formatAcpMcpServers(servers: McpServerConfig[] | undefined): unknown[] {
+  if (!servers || servers.length === 0) return []
+  return servers
+    .filter((s) => s.enabled)
+    .map((s) => {
+      if (s.transport === 'http' && s.url) {
+        return {
+          type: 'http',
+          name: s.name,
+          url: s.url,
+          headers: Object.entries(s.headers ?? {}).map(([name, value]) => ({ name, value }))
+        }
+      }
+      return {
+        name: s.name,
+        command: s.command ?? '',
+        args: s.args ?? [],
+        env: Object.entries(s.env ?? {}).map(([name, value]) => ({ name, value }))
+      }
+    })
+}
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
@@ -51,9 +73,11 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
   private client: JsonRpcStdioClient | null = null
   private activeCwd: string | null = null
   private activePermissionMode: 'ask' | 'auto' | null = null
+  private activeStrictMcp: boolean | null = null
   private acpSessionId: string | null = null
   private activeCallbacks: HarnessTurnCallbacks | null = null
   private sessionAllowedTools = new Set<string>()
+  private appliedSystemPrompt = false
 
   async sendPrompt(
     prompt: string,
@@ -69,11 +93,17 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
         throw new Error('Antigravity ACP session could not be established')
       }
 
+      const effectivePrompt =
+        !this.appliedSystemPrompt && config.systemPrompt?.trim()
+          ? `<system_instructions>\n${config.systemPrompt.trim()}\n</system_instructions>\n\n${prompt}`
+          : prompt
+      this.appliedSystemPrompt = true
+
       const result = await this.client.request<Record<string, unknown>>(
         'session/prompt',
         {
           sessionId: this.acpSessionId,
-          prompt: [{ type: 'text', text: prompt }]
+          prompt: [{ type: 'text', text: effectivePrompt }]
         },
         0
       )
@@ -100,6 +130,8 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
     this.acpSessionId = null
     this.activeCwd = null
     this.activePermissionMode = null
+    this.activeStrictMcp = null
+    this.appliedSystemPrompt = false
     this.sessionAllowedTools.clear()
     if (existing) {
       await existing.dispose()
@@ -110,11 +142,13 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
     config: HarnessSessionConfig,
     callbacks: HarnessTurnCallbacks
   ): Promise<void> {
+    const strictMcp = Boolean(config.strictMcp)
     const needsRestart =
       !this.client ||
       this.client.isClosed ||
       this.activeCwd !== config.cwd ||
-      this.activePermissionMode !== config.permissionMode
+      this.activePermissionMode !== config.permissionMode ||
+      this.activeStrictMcp !== strictMcp
 
     if (needsRestart) {
       await this.dispose()
@@ -122,6 +156,9 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
       const args = ['acp', '--stdio']
       if (config.permissionMode === 'auto') {
         args.push('--dangerously-skip-permissions')
+      }
+      if (strictMcp) {
+        args.push('--include-default-customizations=false')
       }
 
       this.client = new JsonRpcStdioClient(
@@ -139,6 +176,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
 
       this.activeCwd = config.cwd
       this.activePermissionMode = config.permissionMode
+      this.activeStrictMcp = strictMcp
 
       await this.client.request(
         'initialize',
@@ -157,6 +195,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
 
     if (!this.acpSessionId && this.client) {
       let model: string | undefined
+      const acpMcpServers = formatAcpMcpServers(config.mcpServers)
 
       if (config.nativeSessionId) {
         try {
@@ -165,7 +204,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
             {
               sessionId: config.nativeSessionId,
               cwd: config.cwd,
-              mcpServers: []
+              mcpServers: acpMcpServers
             },
             30_000
           )
@@ -181,7 +220,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
           'session/new',
           {
             cwd: config.cwd,
-            mcpServers: []
+            mcpServers: acpMcpServers
           },
           30_000
         )
@@ -191,6 +230,19 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
         }
         this.acpSessionId = sessionId
         model = extractCurrentModel(created)
+      }
+
+      if (config.model?.trim()) {
+        try {
+          await this.client.request(
+            'session/set_model',
+            { sessionId: this.acpSessionId, modelId: config.model.trim() },
+            10_000
+          )
+          model = config.model.trim()
+        } catch {
+          // Ignore if CLI version does not advertise session/set_model
+        }
       }
 
       callbacks.onEvent({

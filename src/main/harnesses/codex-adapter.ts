@@ -1,9 +1,44 @@
 import { JsonRpcStdioClient } from './json-rpc-stdio'
+import { discoverNativeMcpServers } from '../mcp/mcp-discovery'
+import type { McpServerConfig } from '../../shared/types'
 import type {
   AgentHarnessAdapter,
   HarnessSessionConfig,
   HarnessTurnCallbacks
 } from './types'
+
+function buildCodexMcpOverrideArgs(
+  strictMcp: boolean,
+  selectedServers: McpServerConfig[] | undefined
+): string[] {
+  const args: string[] = []
+  const enabledSelected = (selectedServers ?? []).filter((s) => s.enabled)
+  const selectedNames = new Set(enabledSelected.map((s) => s.name))
+
+  if (strictMcp) {
+    const nativeCodex = discoverNativeMcpServers().filter((s) => s.source === 'codex')
+    for (const srv of nativeCodex) {
+      if (!selectedNames.has(srv.name)) {
+        args.push('-c', `mcp_servers.${JSON.stringify(srv.name)}.enabled=false`)
+      }
+    }
+  }
+
+  for (const srv of enabledSelected) {
+    const key = JSON.stringify(srv.name)
+    args.push('-c', `mcp_servers.${key}.enabled=true`)
+    if (srv.transport === 'http' && srv.url) {
+      args.push('-c', `mcp_servers.${key}.url=${JSON.stringify(srv.url)}`)
+    } else if (srv.command) {
+      args.push('-c', `mcp_servers.${key}.command=${JSON.stringify(srv.command)}`)
+      if (srv.args && srv.args.length > 0) {
+        args.push('-c', `mcp_servers.${key}.args=${JSON.stringify(srv.args)}`)
+      }
+    }
+  }
+
+  return args
+}
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
@@ -23,6 +58,7 @@ export class CodexAdapter implements AgentHarnessAdapter {
   readonly id = 'codex' as const
   private client: JsonRpcStdioClient | null = null
   private activeCwd: string | null = null
+  private activeStrictMcp: boolean | null = null
   private threadId: string | null = null
   private activeTurnId: string | null = null
   private activeCallbacks: HarnessTurnCallbacks | null = null
@@ -94,6 +130,7 @@ export class CodexAdapter implements AgentHarnessAdapter {
     this.client = null
     this.threadId = null
     this.activeCwd = null
+    this.activeStrictMcp = null
     this.activeTurnId = null
     this.sessionAllowedKinds.clear()
     this.rejectTurn?.(new Error('Codex session disposed'))
@@ -108,12 +145,19 @@ export class CodexAdapter implements AgentHarnessAdapter {
     config: HarnessSessionConfig,
     callbacks: HarnessTurnCallbacks
   ): Promise<void> {
-    if (!this.client || this.client.isClosed || this.activeCwd !== config.cwd) {
+    const strictMcp = Boolean(config.strictMcp)
+    if (
+      !this.client ||
+      this.client.isClosed ||
+      this.activeCwd !== config.cwd ||
+      this.activeStrictMcp !== strictMcp
+    ) {
       await this.dispose()
 
+      const mcpArgs = buildCodexMcpOverrideArgs(strictMcp, config.mcpServers)
       this.client = new JsonRpcStdioClient(
         config.executablePath,
-        ['app-server'],
+        [...mcpArgs, 'app-server'],
         { cwd: config.cwd, env: config.env },
         {
           onNotification: (method, params) => this.handleNotification(method, params),
@@ -125,6 +169,7 @@ export class CodexAdapter implements AgentHarnessAdapter {
         }
       )
       this.activeCwd = config.cwd
+      this.activeStrictMcp = strictMcp
 
       await this.client.request(
         'initialize',
@@ -174,7 +219,11 @@ export class CodexAdapter implements AgentHarnessAdapter {
           {
             cwd: config.cwd,
             approvalPolicy,
-            sandbox
+            sandbox,
+            ...(config.model?.trim() ? { model: config.model.trim() } : {}),
+            ...(config.systemPrompt?.trim()
+              ? { baseInstructions: config.systemPrompt.trim() }
+              : {})
           },
           30_000
         )

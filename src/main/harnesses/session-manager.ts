@@ -10,6 +10,7 @@ import type {
   ToolCallRecord
 } from '../../shared/types'
 import type { LocalStore } from '../storage/store'
+import { readSkillInstructions } from '../skills/skill-service'
 import { discoverHarnesses, resolveShellEnv } from './cli-discovery'
 import { AntigravityAdapter } from './antigravity-adapter'
 import { ClaudeAdapter } from './claude-adapter'
@@ -79,7 +80,13 @@ export class SessionManager {
     projectId: string,
     harnessId: HarnessId,
     permissionMode: PermissionMode = 'ask',
-    options?: { title?: string; workflowId?: string; workingDir?: string }
+    options?: {
+      title?: string
+      workflowId?: string
+      workingDir?: string
+      agentId?: string
+      model?: string
+    }
   ): ChatSession {
     const project = this.store.getProject(projectId)
     if (!project) {
@@ -90,8 +97,10 @@ export class SessionManager {
       id: randomUUID(),
       projectId,
       harnessId,
-      title: options?.title ?? 'Novo chat',
+      title: options?.title ?? 'New chat',
       permissionMode,
+      agentId: options?.agentId,
+      model: options?.model,
       workflowId: options?.workflowId,
       workingDir: options?.workingDir,
       isRunning: false,
@@ -235,6 +244,31 @@ export class SessionManager {
     }
 
     const env = await resolveShellEnv()
+    const targetCwd = runningSession.workingDir || project.path
+
+    // Resolve optional AgentProfile (system prompt, skills, MCP servers, model)
+    const agent = runningSession.agentId
+      ? this.store.getAgent(runningSession.agentId)
+      : undefined
+    const effectiveModel = runningSession.model || agent?.model
+
+    let composedSystemPrompt = agent?.systemPrompt?.trim() || ''
+    if (agent && agent.skillIds.length > 0) {
+      const skills = readSkillInstructions(agent.skillIds, targetCwd)
+      if (skills.length > 0) {
+        const skillBlocks = skills
+          .map((sk) => `### Skill: ${sk.name}\n${sk.body}`)
+          .join('\n\n')
+        composedSystemPrompt = composedSystemPrompt
+          ? `${composedSystemPrompt}\n\n## Attached Skills\n\n${skillBlocks}`
+          : `## Attached Skills\n\n${skillBlocks}`
+      }
+    }
+
+    const allMcpServers = this.store.listMcpServers()
+    const attachedMcpServers = agent
+      ? allMcpServers.filter((m) => m.enabled && agent.mcpServerIds.includes(m.id))
+      : []
 
     const handleEvent = (event: NormalizedChatEvent): void => {
       this.applyEvent(sessionId, assistantMsg, event)
@@ -270,11 +304,15 @@ export class SessionManager {
       .sendPrompt(
         trimmed,
         {
-          cwd: runningSession.workingDir || project.path,
+          cwd: targetCwd,
           executablePath: harnessStatus.executablePath,
           env,
           permissionMode: runningSession.permissionMode,
-          nativeSessionId: runningSession.nativeSessionId
+          nativeSessionId: runningSession.nativeSessionId,
+          model: effectiveModel,
+          systemPrompt: composedSystemPrompt || undefined,
+          mcpServers: attachedMcpServers,
+          strictMcp: Boolean(agent?.strictMcp)
         },
         {
           onEvent: handleEvent,

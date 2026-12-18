@@ -1,12 +1,74 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
+  AgentProfile,
   ChatMessage,
   ChatSession,
+  HarnessId,
+  McpServerConfig,
   Project,
   WorkflowRun,
   WorkflowTemplate
 } from '../../shared/types'
+
+export const DEFAULT_AGENTS: AgentProfile[] = [
+  {
+    id: 'agent-planner',
+    name: 'Planner',
+    description: 'Explores the codebase and produces a concise technical plan without editing files.',
+    harnessId: 'antigravity',
+    permissionMode: 'ask',
+    systemPrompt:
+      'You are a senior software architect. Explore the repository carefully, identify affected files and edge cases, and output a clear, actionable implementation plan. Do not modify files unless explicitly asked.',
+    skillIds: [],
+    mcpServerIds: [],
+    builtIn: true,
+    createdAt: 1,
+    updatedAt: 1
+  },
+  {
+    id: 'agent-builder',
+    name: 'Builder',
+    description: 'Implements features and bug fixes with clean, well-typed code and tests.',
+    harnessId: 'claude',
+    permissionMode: 'ask',
+    systemPrompt:
+      'You are a pragmatic staff engineer. Implement the requested changes cleanly, follow repository conventions, and verify with typecheck, build, and tests.',
+    skillIds: [],
+    mcpServerIds: [],
+    builtIn: true,
+    createdAt: 1,
+    updatedAt: 1
+  },
+  {
+    id: 'agent-qa',
+    name: 'QA',
+    description: 'Validates behavior, hunts regressions, edge cases, and missing test coverage.',
+    harnessId: 'antigravity',
+    permissionMode: 'ask',
+    systemPrompt:
+      'You are a thorough QA engineer. Inspect the changes, run relevant test suites, check edge cases, error paths, and regressions, and report a clear pass/fail verdict with reproducible findings.',
+    skillIds: [],
+    mcpServerIds: [],
+    builtIn: true,
+    createdAt: 1,
+    updatedAt: 1
+  },
+  {
+    id: 'agent-reviewer',
+    name: 'Reviewer',
+    description: 'Performs critical code review over git diffs focusing on correctness and maintainability.',
+    harnessId: 'codex',
+    permissionMode: 'ask',
+    systemPrompt:
+      'You are a meticulous code reviewer. Audit the git diff for bugs, security issues, performance regressions, and architectural drift. Be concise and actionable.',
+    skillIds: [],
+    mcpServerIds: [],
+    builtIn: true,
+    createdAt: 1,
+    updatedAt: 1
+  }
+]
 
 export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   {
@@ -116,19 +178,23 @@ export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
 ]
 
 type PersistedIndex = {
-  version: 2
+  version: 3
   projects: Project[]
   sessions: ChatSession[]
   workflows: WorkflowRun[]
   customTemplates: WorkflowTemplate[]
+  agents: AgentProfile[]
+  mcpServers: McpServerConfig[]
 }
 
 const EMPTY_INDEX: PersistedIndex = {
-  version: 2,
+  version: 3,
   projects: [],
   sessions: [],
   workflows: [],
-  customTemplates: []
+  customTemplates: [],
+  agents: [...DEFAULT_AGENTS],
+  mcpServers: []
 }
 
 /**
@@ -153,18 +219,24 @@ export class LocalStore {
   private loadIndex(): PersistedIndex {
     if (!existsSync(this.indexPath)) {
       return {
-        version: 2,
+        version: 3,
         projects: [],
         sessions: [],
         workflows: [],
-        customTemplates: []
+        customTemplates: [],
+        agents: DEFAULT_AGENTS.map((a) => ({ ...a })),
+        mcpServers: []
       }
     }
     try {
       const raw = readFileSync(this.indexPath, 'utf-8')
       const parsed = JSON.parse(raw) as Partial<PersistedIndex>
+      const agents =
+        Array.isArray(parsed.agents) && parsed.agents.length > 0
+          ? parsed.agents
+          : DEFAULT_AGENTS.map((a) => ({ ...a }))
       return {
-        version: 2,
+        version: 3,
         projects: Array.isArray(parsed.projects) ? parsed.projects : [],
         sessions: Array.isArray(parsed.sessions)
           ? parsed.sessions.map((s) => ({ ...s, isRunning: false }))
@@ -179,21 +251,33 @@ export class LocalStore {
               }))
             }))
           : [],
-        customTemplates: Array.isArray(parsed.customTemplates) ? parsed.customTemplates : []
+        customTemplates: Array.isArray(parsed.customTemplates) ? parsed.customTemplates : [],
+        agents,
+        mcpServers: Array.isArray(parsed.mcpServers) ? parsed.mcpServers : []
       }
     } catch {
-      return { ...EMPTY_INDEX, projects: [], sessions: [], workflows: [], customTemplates: [] }
+      return {
+        ...EMPTY_INDEX,
+        projects: [],
+        sessions: [],
+        workflows: [],
+        customTemplates: [],
+        agents: DEFAULT_AGENTS.map((a) => ({ ...a })),
+        mcpServers: []
+      }
     }
   }
 
   private persistIndex(): void {
     const serialized = JSON.stringify(
       {
-        version: 2,
+        version: 3,
         projects: this.index.projects,
         sessions: this.index.sessions.map((s) => ({ ...s, isRunning: false })),
         workflows: this.index.workflows,
-        customTemplates: this.index.customTemplates
+        customTemplates: this.index.customTemplates,
+        agents: this.index.agents,
+        mcpServers: this.index.mcpServers
       },
       null,
       2
@@ -332,8 +416,23 @@ export class LocalStore {
     return sessionIds
   }
 
-  listWorkflowTemplates(): WorkflowTemplate[] {
-    return [...BUILT_IN_WORKFLOW_TEMPLATES, ...this.index.customTemplates]
+  listWorkflowTemplates(installedHarnesses?: HarnessId[]): WorkflowTemplate[] {
+    const installedSet =
+      installedHarnesses && installedHarnesses.length > 0 ? new Set(installedHarnesses) : null
+    const fallbackHarness = installedHarnesses?.[0]
+
+    const builtIns = BUILT_IN_WORKFLOW_TEMPLATES.map((tpl) => {
+      if (!installedSet || !fallbackHarness) return tpl
+      return {
+        ...tpl,
+        stages: tpl.stages.map((st) => ({
+          ...st,
+          harnessId: installedSet.has(st.harnessId) ? st.harnessId : fallbackHarness
+        }))
+      }
+    })
+
+    return [...builtIns, ...this.index.customTemplates]
   }
 
   saveWorkflowTemplate(template: WorkflowTemplate): WorkflowTemplate {
@@ -350,6 +449,78 @@ export class LocalStore {
 
   deleteWorkflowTemplate(templateId: string): void {
     this.index.customTemplates = this.index.customTemplates.filter((t) => t.id !== templateId)
+    this.persistIndex()
+  }
+
+  listAgents(): AgentProfile[] {
+    return [...this.index.agents].sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  /**
+   * Ensures built-in starter agents default to harnesses actually installed on the machine
+   * without touching user-created custom agents.
+   */
+  reconcileBuiltInAgentHarnesses(installedHarnesses: HarnessId[]): void {
+    if (installedHarnesses.length === 0) return
+    const installedSet = new Set(installedHarnesses)
+    const fallback = installedHarnesses[0]
+    let changed = false
+
+    this.index.agents = this.index.agents.map((agent) => {
+      if (!agent.builtIn || installedSet.has(agent.harnessId)) {
+        return agent
+      }
+      changed = true
+      return { ...agent, harnessId: fallback }
+    })
+
+    if (changed) {
+      this.persistIndex()
+    }
+  }
+
+  getAgent(agentId: string): AgentProfile | undefined {
+    return this.index.agents.find((a) => a.id === agentId)
+  }
+
+  saveAgent(agent: AgentProfile): AgentProfile {
+    const idx = this.index.agents.findIndex((a) => a.id === agent.id)
+    if (idx >= 0) {
+      this.index.agents[idx] = agent
+    } else {
+      this.index.agents.push(agent)
+    }
+    this.persistIndex()
+    return agent
+  }
+
+  deleteAgent(agentId: string): void {
+    this.index.agents = this.index.agents.filter((a) => a.id !== agentId)
+    this.persistIndex()
+  }
+
+  listMcpServers(): McpServerConfig[] {
+    return [...this.index.mcpServers].sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  saveMcpServer(server: McpServerConfig): McpServerConfig {
+    const idx = this.index.mcpServers.findIndex((s) => s.id === server.id)
+    if (idx >= 0) {
+      this.index.mcpServers[idx] = server
+    } else {
+      this.index.mcpServers.push(server)
+    }
+    this.persistIndex()
+    return server
+  }
+
+  deleteMcpServer(serverId: string): void {
+    this.index.mcpServers = this.index.mcpServers.filter((s) => s.id !== serverId)
+    // Also unlink deleted server from any agents referencing it
+    this.index.agents = this.index.agents.map((a) => ({
+      ...a,
+      mcpServerIds: a.mcpServerIds.filter((id) => id !== serverId)
+    }))
     this.persistIndex()
   }
 }

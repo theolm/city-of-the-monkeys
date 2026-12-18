@@ -1,25 +1,34 @@
 import { create } from 'zustand'
 import type {
+  AgentProfile,
   ChatMessage,
   ChatSession,
   CreateWorkflowInput,
   HarnessId,
   HarnessStatus,
+  McpServerConfig,
   PendingPermissionRequest,
   PermissionMode,
   Project,
   SessionStreamEvent,
+  SkillSummary,
   WorkflowRun,
   WorkflowTemplate
 } from '@shared/types'
 
+export type MainView = 'workspace' | 'agents' | 'mcps' | 'templates'
+
 type AppState = {
   initialized: boolean
   theme: 'dark' | 'light'
+  activeView: MainView
   projects: Project[]
   sessions: ChatSession[]
   workflows: WorkflowRun[]
   workflowTemplates: WorkflowTemplate[]
+  agents: AgentProfile[]
+  mcpServers: McpServerConfig[]
+  skills: SkillSummary[]
   harnesses: HarnessStatus[]
   activeSessionId: string | null
   activeWorkflowId: string | null
@@ -33,6 +42,7 @@ type AppState = {
   errorBanner: string | null
 
   init: () => Promise<void>
+  setActiveView: (view: MainView) => void
   toggleTheme: () => void
   refreshHarnesses: () => Promise<void>
   pickAndAddProject: () => Promise<Project | null>
@@ -57,6 +67,11 @@ type AppState = {
   deleteWorkflow: (workflowId: string) => Promise<void>
   saveWorkflowTemplate: (template: WorkflowTemplate) => Promise<void>
   deleteWorkflowTemplate: (templateId: string) => Promise<void>
+  saveAgent: (agent: AgentProfile) => Promise<AgentProfile>
+  deleteAgent: (agentId: string) => Promise<void>
+  saveMcpServer: (server: McpServerConfig) => Promise<McpServerConfig>
+  deleteMcpServer: (serverId: string) => Promise<void>
+  refreshSkills: (projectId?: string) => Promise<void>
   toggleChangesPanel: () => void
   injectComposerDraft: (text: string) => void
 
@@ -84,10 +99,14 @@ async function loadSessionData(
 export const useAppStore = create<AppState>((set, get) => ({
   initialized: false,
   theme: 'dark',
+  activeView: 'workspace',
   projects: [],
   sessions: [],
   workflows: [],
   workflowTemplates: [],
+  agents: [],
+  mcpServers: [],
+  skills: [],
   harnesses: [],
   activeSessionId: null,
   activeWorkflowId: null,
@@ -112,6 +131,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       sessions: snapshot.sessions,
       workflows: snapshot.workflows,
       workflowTemplates: snapshot.workflowTemplates,
+      agents: snapshot.agents,
+      mcpServers: snapshot.mcpServers,
+      skills: snapshot.skills,
       harnesses: snapshot.harnesses
     })
 
@@ -121,6 +143,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       await get().selectSession(firstSession.id)
     }
   },
+
+  setActiveView: (view) => set({ activeView: view }),
 
   toggleTheme: () => {
     const next = get().theme === 'dark' ? 'light' : 'dark'
@@ -188,6 +212,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   createSession: async (projectId, harnessId) => {
     const session = await window.api.createSession(projectId, harnessId, 'ask')
     set((state) => ({
+      activeView: 'workspace',
       sessions: [session, ...state.sessions.filter((s) => s.id !== session.id)],
       activeSessionId: session.id,
       activeWorkflowId: null,
@@ -200,7 +225,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   selectSession: async (sessionId) => {
-    set({ activeSessionId: sessionId, activeWorkflowId: null, errorBanner: null })
+    set({
+      activeView: 'workspace',
+      activeSessionId: sessionId,
+      activeWorkflowId: null,
+      errorBanner: null
+    })
     await loadSessionData(sessionId, set)
   },
 
@@ -249,6 +279,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   createWorkflow: async (input) => {
     const workflow = await window.api.createWorkflow(input)
     set((state) => ({
+      activeView: 'workspace',
       workflows: [workflow, ...state.workflows.filter((w) => w.id !== workflow.id)],
       activeWorkflowId: workflow.id,
       activeWorkflowStageIndex: 0,
@@ -267,6 +298,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!wf) return
     const targetIdx = stageIndex ?? wf.currentStageIndex
     set({
+      activeView: 'workspace',
       activeWorkflowId: workflowId,
       activeWorkflowStageIndex: targetIdx,
       activeSessionId: null,
@@ -337,6 +369,45 @@ export const useAppStore = create<AppState>((set, get) => ({
   deleteWorkflowTemplate: async (templateId) => {
     const workflowTemplates = await window.api.deleteWorkflowTemplate(templateId)
     set({ workflowTemplates })
+  },
+
+  saveAgent: async (agent) => {
+    const saved = await window.api.saveAgent(agent)
+    set((state) => {
+      const exists = state.agents.some((a) => a.id === saved.id)
+      const agents = exists
+        ? state.agents.map((a) => (a.id === saved.id ? saved : a))
+        : [...state.agents, saved]
+      return { agents: agents.sort((a, b) => a.name.localeCompare(b.name)) }
+    })
+    return saved
+  },
+
+  deleteAgent: async (agentId) => {
+    const agents = await window.api.deleteAgent(agentId)
+    set({ agents })
+  },
+
+  saveMcpServer: async (server) => {
+    const saved = await window.api.saveMcpServer(server)
+    set((state) => {
+      const exists = state.mcpServers.some((s) => s.id === saved.id)
+      const mcpServers = exists
+        ? state.mcpServers.map((s) => (s.id === saved.id ? saved : s))
+        : [...state.mcpServers, saved]
+      return { mcpServers: mcpServers.sort((a, b) => a.name.localeCompare(b.name)) }
+    })
+    return saved
+  },
+
+  deleteMcpServer: async (serverId) => {
+    const res = await window.api.deleteMcpServer(serverId)
+    set({ mcpServers: res.mcpServers, agents: res.agents })
+  },
+
+  refreshSkills: async (projectId) => {
+    const skills = await window.api.listSkills(projectId)
+    set({ skills })
   },
 
   toggleChangesPanel: () => set((state) => ({ changesPanelOpen: !state.changesPanelOpen })),

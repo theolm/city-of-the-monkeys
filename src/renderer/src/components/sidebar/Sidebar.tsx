@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -9,11 +10,13 @@ import {
   FolderPlus,
   GitBranch,
   Layers,
+  LayoutTemplate,
   Loader2,
   MessageSquare,
   Moon,
   Plus,
   RefreshCw,
+  Server,
   Sun,
   Trash2,
   XCircle
@@ -35,7 +38,13 @@ export function Sidebar(): React.JSX.Element {
   const harnesses = useAppStore((s) => s.harnesses)
   const activeSessionId = useAppStore((s) => s.activeSessionId)
   const activeWorkflowId = useAppStore((s) => s.activeWorkflowId)
+  const activeView = useAppStore((s) => s.activeView)
+  const agents = useAppStore((s) => s.agents)
+  const mcpServers = useAppStore((s) => s.mcpServers)
+  const workflowTemplates = useAppStore((s) => s.workflowTemplates)
   const theme = useAppStore((s) => s.theme)
+
+  const setActiveView = useAppStore((s) => s.setActiveView)
 
   const pickAndAddProject = useAppStore((s) => s.pickAndAddProject)
   const removeProject = useAppStore((s) => s.removeProject)
@@ -354,6 +363,67 @@ export function Sidebar(): React.JSX.Element {
             })}
           </div>
         )}
+      </div>
+
+      {/* Fixed Library navigation (Agents, MCP Servers, Templates) */}
+      <div className="border-t border-sidebar-border px-2 py-2">
+        <div className="px-1.5 pb-1 text-3xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Library
+        </div>
+        <div className="space-y-0.5">
+          <button
+            type="button"
+            onClick={() => setActiveView('agents')}
+            className={cn(
+              'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors',
+              activeView === 'agents'
+                ? 'bg-sidebar-accent font-medium text-foreground'
+                : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'
+            )}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Bot className="size-3.5" />
+              <span>Agents</span>
+            </span>
+            <span className="font-mono text-3xs text-muted-foreground">{agents.length}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('mcps')}
+            className={cn(
+              'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors',
+              activeView === 'mcps'
+                ? 'bg-sidebar-accent font-medium text-foreground'
+                : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'
+            )}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Server className="size-3.5" />
+              <span>MCP Servers</span>
+            </span>
+            <span className="font-mono text-3xs text-muted-foreground">{mcpServers.length}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('templates')}
+            className={cn(
+              'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors',
+              activeView === 'templates'
+                ? 'bg-sidebar-accent font-medium text-foreground'
+                : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'
+            )}
+          >
+            <span className="inline-flex items-center gap-2">
+              <LayoutTemplate className="size-3.5" />
+              <span>Templates</span>
+            </span>
+            <span className="font-mono text-3xs text-muted-foreground">
+              {workflowTemplates.length}
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Bottom harness status & theme bar */}

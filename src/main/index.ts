@@ -101,7 +101,7 @@ app.whenReady().then(() => {
 
   sessionManager = new SessionManager(store, emitEvent)
   const workflowRunner = new WorkflowRunner(store, sessionManager, emitEvent)
-  registerIpcHandlers(() => mainWindow, projectService, sessionManager, workflowRunner)
+  registerIpcHandlers(() => mainWindow, store, projectService, sessionManager, workflowRunner)
 
   mainWindow = createWindow()
 

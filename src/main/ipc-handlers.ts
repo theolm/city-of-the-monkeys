@@ -1,13 +1,19 @@
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import type {
+  AgentProfile,
   AppSnapshot,
   CreateWorkflowInput,
   HarnessId,
+  McpServerConfig,
   PermissionMode,
   WorkflowTemplate
 } from '../shared/types'
+import type { LocalStore } from './storage/store'
+import { discoverSkills } from './skills/skill-service'
+import { discoverNativeMcpServers } from './mcp/mcp-discovery'
 import type { ProjectService } from './projects/project-service'
 import { commitAll, getFileDiff, getRepoChanges, revertFile } from './projects/git-service'
 import { createWorktreePullRequest, mergeWorktreeBranch } from './projects/worktree-service'
@@ -18,23 +24,33 @@ import { renderWorkflowMarkdown } from './workflows/workflow-export'
 
 export function registerIpcHandlers(
   getWindow: () => BrowserWindow | null,
+  store: LocalStore,
   projectService: ProjectService,
   sessionManager: SessionManager,
   workflowRunner: WorkflowRunner
 ): void {
   ipcMain.handle(IPC_CHANNELS.APP_GET_SNAPSHOT, async (): Promise<AppSnapshot> => {
     const harnesses = await sessionManager.getHarnesses()
+    const installedIds = harnesses.filter((h) => h.installed).map((h) => h.id)
+    store.reconcileBuiltInAgentHarnesses(installedIds)
+    const projects = projectService.listProjects()
     return {
-      projects: projectService.listProjects(),
+      projects,
       sessions: sessionManager.listSessions(),
       workflows: workflowRunner.listWorkflows(),
-      workflowTemplates: workflowRunner.listTemplates(),
+      workflowTemplates: store.listWorkflowTemplates(installedIds),
+      agents: store.listAgents(),
+      mcpServers: store.listMcpServers(),
+      skills: discoverSkills(projects[0]?.path),
       harnesses
     }
   })
 
   ipcMain.handle(IPC_CHANNELS.HARNESS_REFRESH, async () => {
-    return sessionManager.refreshHarnesses()
+    const harnesses = await sessionManager.refreshHarnesses()
+    const installedIds = harnesses.filter((h) => h.installed).map((h) => h.id)
+    store.reconcileBuiltInAgentHarnesses(installedIds)
+    return harnesses
   })
 
   ipcMain.handle(IPC_CHANNELS.PROJECT_PICK_AND_ADD, async () => {
@@ -146,6 +162,51 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.WORKFLOW_DELETE_TEMPLATE, (_event, templateId: string) => {
     workflowRunner.deleteTemplate(templateId)
     return workflowRunner.listTemplates()
+  })
+
+  ipcMain.handle(IPC_CHANNELS.AGENT_SAVE, (_event, agent: AgentProfile) => {
+    const now = Date.now()
+    const saved = store.saveAgent({
+      ...agent,
+      id: agent.id || `agent-${randomUUID().slice(0, 8)}`,
+      createdAt: agent.createdAt || now,
+      updatedAt: now
+    })
+    return saved
+  })
+
+  ipcMain.handle(IPC_CHANNELS.AGENT_DELETE, (_event, agentId: string) => {
+    store.deleteAgent(agentId)
+    return store.listAgents()
+  })
+
+  ipcMain.handle(IPC_CHANNELS.MCP_SAVE, (_event, server: McpServerConfig) => {
+    return store.saveMcpServer({
+      ...server,
+      id: server.id || `mcp-${randomUUID().slice(0, 8)}`
+    })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.MCP_DELETE, (_event, serverId: string) => {
+    store.deleteMcpServer(serverId)
+    return {
+      mcpServers: store.listMcpServers(),
+      agents: store.listAgents()
+    }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.MCP_DISCOVER_NATIVE, (_event, projectId?: string) => {
+    const project = projectId
+      ? projectService.listProjects().find((p) => p.id === projectId)
+      : projectService.listProjects()[0]
+    return discoverNativeMcpServers(project?.path)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.SKILLS_LIST, (_event, projectId?: string) => {
+    const project = projectId
+      ? projectService.listProjects().find((p) => p.id === projectId)
+      : projectService.listProjects()[0]
+    return discoverSkills(project?.path)
   })
 
   ipcMain.handle(IPC_CHANNELS.WORKFLOW_MERGE_WORKTREE, async (_event, workflowId: string) => {

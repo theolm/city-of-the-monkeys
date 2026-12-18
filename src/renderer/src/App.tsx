@@ -6,10 +6,14 @@ import { WorkflowView } from './components/workflow/WorkflowView'
 import { NewWorkflowModal } from './components/workflow/NewWorkflowModal'
 import { ChangesPanel } from './components/changes/ChangesPanel'
 import { CommandPalette } from './components/command/CommandPalette'
+import { AgentsView } from './components/agents/AgentsView'
+import { McpServersView } from './components/mcp/McpServersView'
+import { TemplatesView } from './components/workflow/TemplatesView'
 
 export function App(): React.JSX.Element {
   const init = useAppStore((s) => s.init)
   const applyStreamEvent = useAppStore((s) => s.applyStreamEvent)
+  const activeView = useAppStore((s) => s.activeView)
   const activeWorkflowId = useAppStore((s) => s.activeWorkflowId)
   const activeSessionId = useAppStore((s) => s.activeSessionId)
   const workflows = useAppStore((s) => s.workflows)
@@ -31,12 +35,19 @@ export function App(): React.JSX.Element {
       ? sessions.find((s) => s.id === activeSessionId)?.projectId ?? null
       : null
 
+  const renderMain = (): React.JSX.Element => {
+    if (activeView === 'agents') return <AgentsView />
+    if (activeView === 'mcps') return <McpServersView />
+    if (activeView === 'templates') return <TemplatesView />
+    return activeWorkflowId ? <WorkflowView /> : <ChatView />
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-shell-frame">
       <Sidebar />
       <div className="flex flex-1 gap-1.5 overflow-hidden p-1.5 pl-0">
-        {activeWorkflowId ? <WorkflowView /> : <ChatView />}
-        {changesPanelOpen && activeProjectId && (
+        {renderMain()}
+        {activeView === 'workspace' && changesPanelOpen && activeProjectId && (
           <ChangesPanel
             projectId={activeProjectId}
             workflowId={activeWorkflowId ?? undefined}

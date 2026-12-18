@@ -1,17 +1,21 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import type {
+  AgentProfile,
   AppSnapshot,
   ChatMessage,
   ChatSession,
   CreateWorkflowInput,
+  DiscoveredMcpServer,
   GitRepoChanges,
   HarnessId,
   HarnessStatus,
+  McpServerConfig,
   PendingPermissionRequest,
   PermissionMode,
   Project,
   SessionStreamEvent,
+  SkillSummary,
   WorkflowRun,
   WorkflowTemplate
 } from '../shared/types'
@@ -49,6 +53,12 @@ export type ElectronApi = {
   mergeWorkflowWorktree: (workflowId: string) => Promise<{ mergedInto: string; sha: string }>
   createWorkflowPullRequest: (workflowId: string) => Promise<{ url: string }>
   exportWorkflowMarkdown: (workflowId: string) => Promise<{ savedPath: string | null }>
+  saveAgent: (agent: AgentProfile) => Promise<AgentProfile>
+  deleteAgent: (agentId: string) => Promise<AgentProfile[]>
+  saveMcpServer: (server: McpServerConfig) => Promise<McpServerConfig>
+  deleteMcpServer: (serverId: string) => Promise<{ mcpServers: McpServerConfig[]; agents: AgentProfile[] }>
+  discoverNativeMcpServers: (projectId?: string) => Promise<DiscoveredMcpServer[]>
+  listSkills: (projectId?: string) => Promise<SkillSummary[]>
   getGitChanges: (projectId: string, workflowId?: string) => Promise<GitRepoChanges>
   getGitFileDiff: (
     projectId: string,
@@ -109,6 +119,13 @@ const api: ElectronApi = {
     ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_CREATE_PR, workflowId),
   exportWorkflowMarkdown: (workflowId) =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_EXPORT_MARKDOWN, workflowId),
+  saveAgent: (agent) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_SAVE, agent),
+  deleteAgent: (agentId) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_DELETE, agentId),
+  saveMcpServer: (server) => ipcRenderer.invoke(IPC_CHANNELS.MCP_SAVE, server),
+  deleteMcpServer: (serverId) => ipcRenderer.invoke(IPC_CHANNELS.MCP_DELETE, serverId),
+  discoverNativeMcpServers: (projectId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_DISCOVER_NATIVE, projectId),
+  listSkills: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.SKILLS_LIST, projectId),
   getGitChanges: (projectId, workflowId) =>
     ipcRenderer.invoke(IPC_CHANNELS.GIT_GET_CHANGES, projectId, workflowId),
   getGitFileDiff: (projectId, filePath, untracked, workflowId) =>

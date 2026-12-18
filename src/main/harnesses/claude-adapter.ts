@@ -43,7 +43,46 @@ export class ClaudeAdapter implements AgentHarnessAdapter {
         pathToClaudeCodeExecutable: config.executablePath,
         includePartialMessages: true,
         abortController,
-        ...(resumeId ? { resume: resumeId } : {})
+        ...(resumeId ? { resume: resumeId } : {}),
+        ...(config.model?.trim() ? { model: config.model.trim() } : {}),
+        ...(config.systemPrompt?.trim()
+          ? {
+              systemPrompt: {
+                type: 'preset',
+                preset: 'claude_code',
+                append: config.systemPrompt.trim()
+              }
+            }
+          : {})
+      }
+
+      if (config.strictMcp) {
+        options.strictMcpConfig = true
+      }
+
+      if (config.mcpServers && config.mcpServers.length > 0) {
+        const mcpRecord: Record<string, unknown> = {}
+        for (const s of config.mcpServers) {
+          if (!s.enabled) continue
+          if (s.transport === 'http' && s.url) {
+            mcpRecord[s.name] = {
+              type: 'http',
+              url: s.url,
+              ...(s.headers && Object.keys(s.headers).length > 0 ? { headers: s.headers } : {})
+            }
+          } else if (s.command) {
+            mcpRecord[s.name] = {
+              command: s.command,
+              args: s.args ?? [],
+              ...(s.env && Object.keys(s.env).length > 0 ? { env: s.env } : {})
+            }
+          }
+        }
+        if (Object.keys(mcpRecord).length > 0 || config.strictMcp) {
+          options.mcpServers = mcpRecord
+        }
+      } else if (config.strictMcp) {
+        options.mcpServers = {}
       }
 
       if (config.permissionMode === 'auto') {

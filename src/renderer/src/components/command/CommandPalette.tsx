@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Bot,
   FileDiff,
   FolderPlus,
   Layers,
+  LayoutTemplate,
   MessageSquare,
   Moon,
   RefreshCw,
   Search,
+  Server,
   Sun
 } from 'lucide-react'
 import { useAppStore } from '@/store/app-store'
@@ -39,6 +42,7 @@ export function CommandPalette(): React.JSX.Element | null {
   const toggleChangesPanel = useAppStore((s) => s.toggleChangesPanel)
   const toggleTheme = useAppStore((s) => s.toggleTheme)
   const refreshHarnesses = useAppStore((s) => s.refreshHarnesses)
+  const setActiveView = useAppStore((s) => s.setActiveView)
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -69,6 +73,27 @@ export function CommandPalette(): React.JSX.Element | null {
 
   const items = useMemo<CommandItem[]>(() => {
     const list: CommandItem[] = [
+      {
+        id: 'action-open-agents',
+        group: 'Library',
+        label: 'Manage Agents',
+        icon: <Bot className="size-3.5" />,
+        run: () => setActiveView('agents')
+      },
+      {
+        id: 'action-open-mcps',
+        group: 'Library',
+        label: 'Manage MCP Servers',
+        icon: <Server className="size-3.5" />,
+        run: () => setActiveView('mcps')
+      },
+      {
+        id: 'action-open-templates',
+        group: 'Library',
+        label: 'Manage Workflow Templates',
+        icon: <LayoutTemplate className="size-3.5" />,
+        run: () => setActiveView('templates')
+      },
       {
         id: 'action-add-repo',
         group: 'Ações',
@@ -146,7 +171,8 @@ export function CommandPalette(): React.JSX.Element | null {
     selectSession,
     toggleChangesPanel,
     toggleTheme,
-    refreshHarnesses
+    refreshHarnesses,
+    setActiveView
   ])
 
   const filtered = useMemo(() => {

@@ -149,18 +149,28 @@ export class WorkflowRunner {
     }
 
     const stages: WorkflowStageRun[] = input.stages.map((draft, index) => {
+      const agent = draft.agentId ? this.store.getAgent(draft.agentId) : undefined
+      const effectiveHarness = agent?.harnessId ?? draft.harnessId
+      const effectivePermission = agent?.permissionMode ?? draft.permissionMode
+      const effectiveModel = draft.model ?? agent?.model
+
       const session = this.sessionManager.createSession(
         input.projectId,
-        draft.harnessId,
-        draft.permissionMode,
+        effectiveHarness,
+        effectivePermission,
         {
           title: `${index + 1}. ${draft.name}`,
           workflowId,
-          workingDir: worktreePath
+          workingDir: worktreePath,
+          agentId: agent?.id,
+          model: effectiveModel
         }
       )
       return {
         ...draft,
+        harnessId: effectiveHarness,
+        permissionMode: effectivePermission,
+        model: effectiveModel,
         id: draft.id || randomUUID(),
         sessionId: session.id,
         status: 'pending'

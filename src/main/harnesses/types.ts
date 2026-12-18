@@ -1,4 +1,10 @@
-import type { HarnessId, PermissionMode, PermissionOption, ToolCallStatus } from '../../shared/types'
+import type {
+  HarnessId,
+  McpServerConfig,
+  PermissionMode,
+  PermissionOption,
+  ToolCallStatus
+} from '../../shared/types'
 
 export type PermissionDecision = {
   optionId: string
@@ -45,6 +51,10 @@ export type HarnessSessionConfig = {
   env: Record<string, string>
   permissionMode: PermissionMode
   nativeSessionId?: string
+  model?: string
+  systemPrompt?: string
+  mcpServers?: McpServerConfig[]
+  strictMcp?: boolean
 }
 
 export interface AgentHarnessAdapter {

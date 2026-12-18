@@ -65,12 +65,58 @@ export type PendingPermissionRequest = {
   createdAt: number
 }
 
+export type McpServerTransport = 'stdio' | 'http'
+
+export type McpServerConfig = {
+  id: string
+  name: string
+  transport: McpServerTransport
+  command?: string
+  args?: string[]
+  env?: Record<string, string>
+  url?: string
+  headers?: Record<string, string>
+  enabled: boolean
+}
+
+export type McpServerSource = 'antigravity' | 'claude' | 'codex' | 'project'
+
+export type DiscoveredMcpServer = Omit<McpServerConfig, 'id' | 'enabled'> & {
+  source: McpServerSource
+  configPath: string
+}
+
+export type SkillSummary = {
+  id: string
+  name: string
+  description: string
+  filePath: string
+  source: 'user' | 'project'
+}
+
+export type AgentProfile = {
+  id: string
+  name: string
+  description: string
+  harnessId: HarnessId
+  model?: string
+  permissionMode: PermissionMode
+  systemPrompt: string
+  skillIds: string[]
+  mcpServerIds: string[]
+  strictMcp?: boolean
+  builtIn?: boolean
+  createdAt: number
+  updatedAt: number
+}
+
 export type ChatSession = {
   id: string
   projectId: string
   harnessId: HarnessId
   title: string
   permissionMode: PermissionMode
+  agentId?: string
   nativeSessionId?: string
   model?: string
   workflowId?: string
@@ -85,7 +131,9 @@ export type StageGateMode = 'human' | 'auto'
 export type WorkflowStageDraft = {
   id: string
   name: string
+  agentId?: string
   harnessId: HarnessId
+  model?: string
   permissionMode: PermissionMode
   instruction: string
   gate: StageGateMode
@@ -187,5 +235,8 @@ export type AppSnapshot = {
   sessions: ChatSession[]
   workflows: WorkflowRun[]
   workflowTemplates: WorkflowTemplate[]
+  agents: AgentProfile[]
+  mcpServers: McpServerConfig[]
+  skills: SkillSummary[]
   harnesses: HarnessStatus[]
 }
