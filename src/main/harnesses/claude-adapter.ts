@@ -1,4 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
+import type { PermissionMode } from '../../shared/types'
 import type {
   AgentHarnessAdapter,
   HarnessSessionConfig,
@@ -22,8 +23,24 @@ function stringifyPreview(value: unknown): string | undefined {
 export class ClaudeAdapter implements AgentHarnessAdapter {
   readonly id = 'claude' as const
   private activeAbort: AbortController | null = null
+  private activeQuery: ReturnType<typeof query> | null = null
+  private livePermissionMode: PermissionMode = 'ask'
   private sessionAllowedTools = new Set<string>()
   private claudeSessionId: string | undefined
+
+  setPermissionMode(mode: PermissionMode): void {
+    this.livePermissionMode = mode
+    if (mode === 'ask') {
+      this.sessionAllowedTools.clear()
+    }
+    if (this.activeQuery) {
+      void this.activeQuery
+        .setPermissionMode(mode === 'auto' ? 'bypassPermissions' : 'default')
+        .catch(() => {
+          // Ignore if query stream has already closed
+        })
+    }
+  }
 
   async sendPrompt(
     prompt: string,
@@ -32,6 +49,7 @@ export class ClaudeAdapter implements AgentHarnessAdapter {
   ): Promise<void> {
     const abortController = new AbortController()
     this.activeAbort = abortController
+    this.livePermissionMode = config.permissionMode
 
     const resumeId = config.nativeSessionId ?? this.claudeSessionId
     let emittedTextViaStream = false
@@ -85,41 +103,39 @@ export class ClaudeAdapter implements AgentHarnessAdapter {
         options.mcpServers = {}
       }
 
-      if (config.permissionMode === 'auto') {
-        options.permissionMode = 'bypassPermissions'
-        options.allowDangerouslySkipPermissions = true
-      } else {
-        options.permissionMode = 'default'
-        options.canUseTool = async (toolName: string, input: Record<string, unknown>) => {
-          if (this.sessionAllowedTools.has(toolName)) {
-            return { behavior: 'allow' as const, updatedInput: input }
-          }
-
-          const decision = await callbacks.onPermissionRequest({
-            title: `Permitir ${toolName}`,
-            toolName,
-            inputPreview: stringifyPreview(input),
-            options: [
-              { id: 'allow_once', label: 'Aprovar', kind: 'allow_once' },
-              { id: 'allow_session', label: 'Permitir na sessão', kind: 'allow_session' },
-              { id: 'deny', label: 'Recusar', kind: 'deny' }
-            ]
-          })
-
-          if (decision.kind === 'deny') {
-            return { behavior: 'deny' as const, message: 'Recusado pelo usuário.' }
-          }
-          if (decision.kind === 'allow_session') {
-            this.sessionAllowedTools.add(toolName)
-          }
+      options.permissionMode =
+        config.permissionMode === 'auto' ? 'bypassPermissions' : 'default'
+      options.allowDangerouslySkipPermissions = true
+      options.canUseTool = async (toolName: string, input: Record<string, unknown>) => {
+        if (this.livePermissionMode === 'auto' || this.sessionAllowedTools.has(toolName)) {
           return { behavior: 'allow' as const, updatedInput: input }
         }
+
+        const decision = await callbacks.onPermissionRequest({
+          title: `Permitir ${toolName}`,
+          toolName,
+          inputPreview: stringifyPreview(input),
+          options: [
+            { id: 'allow_once', label: 'Aprovar', kind: 'allow_once' },
+            { id: 'allow_session', label: 'Permitir na sessão', kind: 'allow_session' },
+            { id: 'deny', label: 'Recusar', kind: 'deny' }
+          ]
+        })
+
+        if (decision.kind === 'deny') {
+          return { behavior: 'deny' as const, message: 'Recusado pelo usuário.' }
+        }
+        if (decision.kind === 'allow_session') {
+          this.sessionAllowedTools.add(toolName)
+        }
+        return { behavior: 'allow' as const, updatedInput: input }
       }
 
       const stream = query({
         prompt,
         options: options as Parameters<typeof query>[0]['options']
       })
+      this.activeQuery = stream
 
       for await (const rawMessage of stream) {
         const msg = asRecord(rawMessage)
@@ -213,6 +229,7 @@ export class ClaudeAdapter implements AgentHarnessAdapter {
       if (this.activeAbort === abortController) {
         this.activeAbort = null
       }
+      this.activeQuery = null
     }
   }
 

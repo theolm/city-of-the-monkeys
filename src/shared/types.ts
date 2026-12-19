@@ -2,6 +2,11 @@ export type HarnessId = 'antigravity' | 'claude' | 'codex'
 
 export type PermissionMode = 'ask' | 'auto'
 
+export type HarnessModelOption = {
+  id: string
+  label: string
+}
+
 export type HarnessStatus = {
   id: HarnessId
   label: string
@@ -9,6 +14,7 @@ export type HarnessStatus = {
   installed: boolean
   executablePath?: string
   version?: string
+  models?: HarnessModelOption[]
 }
 
 export type Project = {

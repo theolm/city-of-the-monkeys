@@ -12,10 +12,12 @@ import {
 import type { StageGateMode, WorkflowStageDraft, WorkflowTemplate } from '@shared/types'
 import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/cn'
+import { getModelLabel } from '@/lib/models'
 
 export function TemplatesView(): React.JSX.Element {
   const templates = useAppStore((s) => s.workflowTemplates)
   const agents = useAppStore((s) => s.agents)
+  const harnesses = useAppStore((s) => s.harnesses)
   const saveWorkflowTemplate = useAppStore((s) => s.saveWorkflowTemplate)
   const deleteWorkflowTemplate = useAppStore((s) => s.deleteWorkflowTemplate)
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
@@ -308,7 +310,10 @@ export function TemplatesView(): React.JSX.Element {
                           {agents.map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.name} ({a.harnessId}
-                              {a.model ? ` · ${a.model}` : ''})
+                              {a.model
+                                ? ` · ${getModelLabel(harnesses, a.harnessId, a.model)}`
+                                : ''}
+                              )
                             </option>
                           ))}
                         </select>
@@ -357,7 +362,16 @@ export function TemplatesView(): React.JSX.Element {
                       {selectedAgent && (
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-3xs text-muted-foreground">
                           <span>Harness: {selectedAgent.harnessId}</span>
-                          {selectedAgent.model && <span>· Model: {selectedAgent.model}</span>}
+                          {selectedAgent.model && (
+                            <span>
+                              · Model:{' '}
+                              {getModelLabel(
+                                harnesses,
+                                selectedAgent.harnessId,
+                                selectedAgent.model
+                              )}
+                            </span>
+                          )}
                           <span>· Tools: {selectedAgent.permissionMode}</span>
                           {selectedAgent.skillIds.length > 0 && (
                             <span>· {selectedAgent.skillIds.length} skills</span>

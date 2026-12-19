@@ -72,12 +72,20 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
   readonly id = 'antigravity' as const
   private client: JsonRpcStdioClient | null = null
   private activeCwd: string | null = null
-  private activePermissionMode: 'ask' | 'auto' | null = null
+  private spawnedPermissionMode: 'ask' | 'auto' | null = null
+  private livePermissionMode: 'ask' | 'auto' = 'ask'
   private activeStrictMcp: boolean | null = null
   private acpSessionId: string | null = null
   private activeCallbacks: HarnessTurnCallbacks | null = null
   private sessionAllowedTools = new Set<string>()
   private appliedSystemPrompt = false
+
+  setPermissionMode(mode: 'ask' | 'auto'): void {
+    this.livePermissionMode = mode
+    if (mode === 'ask') {
+      this.sessionAllowedTools.clear()
+    }
+  }
 
   async sendPrompt(
     prompt: string,
@@ -85,6 +93,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
     callbacks: HarnessTurnCallbacks
   ): Promise<void> {
     this.activeCallbacks = callbacks
+    this.livePermissionMode = config.permissionMode
 
     try {
       await this.ensureSession(config, callbacks)
@@ -129,7 +138,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
     this.client = null
     this.acpSessionId = null
     this.activeCwd = null
-    this.activePermissionMode = null
+    this.spawnedPermissionMode = null
     this.activeStrictMcp = null
     this.appliedSystemPrompt = false
     this.sessionAllowedTools.clear()
@@ -147,7 +156,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
       !this.client ||
       this.client.isClosed ||
       this.activeCwd !== config.cwd ||
-      this.activePermissionMode !== config.permissionMode ||
+      this.spawnedPermissionMode !== config.permissionMode ||
       this.activeStrictMcp !== strictMcp
 
     if (needsRestart) {
@@ -167,7 +176,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
         { cwd: config.cwd, env: config.env },
         {
           onNotification: (method, params) => this.handleNotification(method, params),
-          onRequest: (method, params) => this.handleIncomingRequest(method, params, config.permissionMode),
+          onRequest: (method, params) => this.handleIncomingRequest(method, params),
           onExit: () => {
             this.acpSessionId = null
           }
@@ -175,7 +184,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
       )
 
       this.activeCwd = config.cwd
-      this.activePermissionMode = config.permissionMode
+      this.spawnedPermissionMode = config.permissionMode
       this.activeStrictMcp = strictMcp
 
       await this.client.request(
@@ -318,8 +327,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
 
   private async handleIncomingRequest(
     method: string,
-    params: unknown,
-    permissionMode: 'ask' | 'auto'
+    params: unknown
   ): Promise<unknown> {
     if (method !== 'session/request_permission') {
       throw new Error(`Unsupported ACP client request: ${method}`)
@@ -362,7 +370,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
         : 'Executar ferramenta'
     const toolName = typeof toolCall?.kind === 'string' ? toolCall.kind : toolTitle
 
-    if (permissionMode === 'auto' || this.sessionAllowedTools.has(toolName)) {
+    if (this.livePermissionMode === 'auto' || this.sessionAllowedTools.has(toolName)) {
       const allowOption =
         fallbackOptions.find((o) => o.kind === 'allow_once') ??
         fallbackOptions.find((o) => o.kind === 'allow_session') ??

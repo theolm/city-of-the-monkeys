@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { AlertCircle, ChevronDown, ChevronRight, Loader2, Sparkles } from 'lucide-react'
+import { AlertCircle, ArrowDown, ChevronDown, ChevronRight, Loader2, Sparkles } from 'lucide-react'
 import type { ChatMessage, PendingPermissionRequest } from '@shared/types'
 import { ToolCallRow } from './ToolCallRow'
 import { ApprovalCard } from './ApprovalCard'
+
+const BOTTOM_THRESHOLD_PX = 48
 
 type MessageListProps = {
   messages: ChatMessage[]
@@ -38,11 +40,94 @@ export function MessageList({
   pendingPermissions,
   onRespondPermission
 }: MessageListProps): React.JSX.Element {
-  const bottomRef = useRef<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const isPinnedRef = useRef(true)
+  const lastScrollTopRef = useRef(0)
+  const lastSessionIdRef = useRef<string | undefined>(undefined)
+  const lastUserMessageIdRef = useRef<string | undefined>(undefined)
+  const [showScrollButton, setShowScrollButton] = useState(false)
 
+  const currentSessionId = messages[0]?.sessionId
+  const lastMessage = messages[messages.length - 1]
+  const isStreaming = Boolean(lastMessage?.streaming)
+
+  const isNearBottom = (el: HTMLDivElement): boolean => {
+    return el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_THRESHOLD_PX
+  }
+
+  const handleScroll = useCallback((): void => {
+    const el = scrollRef.current
+    if (!el) return
+
+    const nearBottom = isNearBottom(el)
+    const scrolledUp = el.scrollTop < lastScrollTopRef.current - 2
+    lastScrollTopRef.current = el.scrollTop
+
+    if (scrolledUp && !nearBottom) {
+      isPinnedRef.current = false
+      setShowScrollButton(true)
+      return
+    }
+
+    if (nearBottom) {
+      isPinnedRef.current = true
+      setShowScrollButton(false)
+    } else if (!isPinnedRef.current) {
+      setShowScrollButton(true)
+    }
+  }, [])
+
+  const handleWheel = useCallback((e: React.WheelEvent<HTMLDivElement>): void => {
+    // Immediately release auto-scroll the moment the user scrolls upward
+    if (e.deltaY < 0) {
+      isPinnedRef.current = false
+      const el = scrollRef.current
+      if (el && !isNearBottom(el)) {
+        setShowScrollButton(true)
+      }
+    }
+  }, [])
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth'): void => {
+    const el = scrollRef.current
+    if (!el) return
+    isPinnedRef.current = true
+    setShowScrollButton(false)
+    el.scrollTo({ top: el.scrollHeight, behavior })
+    lastScrollTopRef.current = el.scrollHeight
+  }, [])
+
+  // Reset stickiness when switching sessions or when the user sends a new prompt
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [messages, pendingPermissions.length])
+    const el = scrollRef.current
+    if (!el) return
+
+    const sessionChanged = currentSessionId !== lastSessionIdRef.current
+    lastSessionIdRef.current = currentSessionId
+
+    const latestUserMsg = [...messages].reverse().find((m) => m.role === 'user')
+    const sentNewUserMsg =
+      Boolean(latestUserMsg?.id) && latestUserMsg?.id !== lastUserMessageIdRef.current
+    if (latestUserMsg?.id) {
+      lastUserMessageIdRef.current = latestUserMsg.id
+    }
+
+    if (sessionChanged || sentNewUserMsg) {
+      isPinnedRef.current = true
+      setShowScrollButton(false)
+      el.scrollTop = el.scrollHeight
+      lastScrollTopRef.current = el.scrollTop
+      return
+    }
+
+    // Only auto-follow incoming streaming deltas/cards if the user is still pinned to the bottom
+    if (isPinnedRef.current) {
+      el.scrollTop = el.scrollHeight
+      lastScrollTopRef.current = el.scrollTop
+    } else if (!isNearBottom(el)) {
+      setShowScrollButton(true)
+    }
+  }, [currentSessionId, messages, pendingPermissions.length])
 
   if (messages.length === 0) {
     return (
@@ -61,66 +146,95 @@ export function MessageList({
   }
 
   return (
-    <div className="scrollbar-sleek flex-1 overflow-y-auto px-6 py-5">
-      <div className="mx-auto max-w-[var(--chat-content-max-width)] space-y-5">
-        {messages.map((msg) => {
-          if (msg.role === 'user') {
-            return (
-              <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[85%] whitespace-pre-wrap rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-sm text-chat-foreground-strong">
-                  {msg.content}
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        onWheel={handleWheel}
+        className="scrollbar-sleek flex-1 overflow-y-auto px-6 py-5"
+      >
+        <div className="mx-auto max-w-[var(--chat-content-max-width)] space-y-5">
+          {messages.map((msg) => {
+            if (msg.role === 'user') {
+              return (
+                <div key={msg.id} className="flex justify-end">
+                  <div className="max-w-[85%] whitespace-pre-wrap rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-sm text-chat-foreground-strong">
+                    {msg.content}
+                  </div>
                 </div>
+              )
+            }
+
+            return (
+              <div key={msg.id} className="space-y-2.5">
+                {msg.thinking && msg.thinking.trim().length > 0 && (
+                  <ThinkingBlock text={msg.thinking} streaming={msg.streaming && !msg.content} />
+                )}
+
+                {msg.toolCalls && msg.toolCalls.length > 0 && (
+                  <div className="space-y-1.5">
+                    {msg.toolCalls.map((tool) => (
+                      <ToolCallRow key={tool.id} tool={tool} />
+                    ))}
+                  </div>
+                )}
+
+                {msg.content && (
+                  <div className="chat-prose">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                  </div>
+                )}
+
+                {msg.streaming && !msg.content && (!msg.toolCalls || msg.toolCalls.length === 0) && (
+                  <div className="inline-flex items-center gap-2 text-xs text-chat-foreground-faint">
+                    <Loader2 className="size-3.5 animate-spin text-agent-working" />
+                    <span>Aguardando resposta...</span>
+                  </div>
+                )}
+
+                {msg.error && (
+                  <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                    <span className="whitespace-pre-wrap">{msg.error}</span>
+                  </div>
+                )}
               </div>
             )
-          }
+          })}
 
-          return (
-            <div key={msg.id} className="space-y-2.5">
-              {msg.thinking && msg.thinking.trim().length > 0 && (
-                <ThinkingBlock text={msg.thinking} streaming={msg.streaming && !msg.content} />
-              )}
+          {pendingPermissions.map((req) => (
+            <ApprovalCard
+              key={req.requestId}
+              request={req}
+              onRespond={onRespondPermission}
+            />
+          ))}
 
-              {msg.toolCalls && msg.toolCalls.length > 0 && (
-                <div className="space-y-1.5">
-                  {msg.toolCalls.map((tool) => (
-                    <ToolCallRow key={tool.id} tool={tool} />
-                  ))}
-                </div>
-              )}
-
-              {msg.content && (
-                <div className="chat-prose">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-                </div>
-              )}
-
-              {msg.streaming && !msg.content && (!msg.toolCalls || msg.toolCalls.length === 0) && (
-                <div className="inline-flex items-center gap-2 text-xs text-chat-foreground-faint">
-                  <Loader2 className="size-3.5 animate-spin text-agent-working" />
-                  <span>Aguardando resposta...</span>
-                </div>
-              )}
-
-              {msg.error && (
-                <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                  <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-                  <span className="whitespace-pre-wrap">{msg.error}</span>
-                </div>
-              )}
-            </div>
-          )
-        })}
-
-        {pendingPermissions.map((req) => (
-          <ApprovalCard
-            key={req.requestId}
-            request={req}
-            onRespond={onRespondPermission}
-          />
-        ))}
-
-        <div ref={bottomRef} className="h-2" />
+          <div className="h-2" />
+        </div>
       </div>
+
+      {showScrollButton && (
+        <div className="pointer-events-none absolute right-0 bottom-3 left-0 flex justify-center px-6">
+          <button
+            type="button"
+            onClick={() => scrollToBottom('smooth')}
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-float/95 px-3 py-1.5 text-2xs font-medium text-foreground shadow-soft backdrop-blur-sm transition-colors hover:bg-accent"
+          >
+            {pendingPermissions.length > 0 ? (
+              <span className="size-1.5 rounded-full bg-agent-question" />
+            ) : isStreaming ? (
+              <span className="size-1.5 animate-pulse rounded-full bg-primary" />
+            ) : null}
+            <ArrowDown className="size-3" />
+            <span>
+              {pendingPermissions.length > 0
+                ? 'Pending approval'
+                : 'Jump to latest'}
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   )
 }
