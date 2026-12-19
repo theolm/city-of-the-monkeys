@@ -80,10 +80,12 @@ export class CodexAdapter implements AgentHarnessAdapter {
     config: HarnessSessionConfig,
     callbacks: HarnessTurnCallbacks
   ): Promise<void> {
-    this.activeCallbacks = callbacks
     this.activePermissionMode = config.permissionMode
 
     try {
+      // Keep activeCallbacks unset during ensureThread so historical thread/resume notifications
+      // never leak into the new assistant message.
+      this.activeCallbacks = null
       await this.ensureThread(config, callbacks)
 
       if (!this.client || !this.threadId) {
@@ -95,6 +97,7 @@ export class CodexAdapter implements AgentHarnessAdapter {
         this.rejectTurn = reject
       })
 
+      this.activeCallbacks = callbacks
       const started = await this.client.request<Record<string, unknown>>(
         'turn/start',
         {
