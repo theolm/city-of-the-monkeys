@@ -1,6 +1,6 @@
 {
   "name": "city-of-the-monkeys",
-  "version": "0.1.0",
+  "version": "0.0.1-alpha.1",
   "description": "Multi-harness agent orchestration IDE inspired by Orca",
   "author": "theolm",
   "homepage": "https://github.com/theolm/city-of-the-monkeys",
