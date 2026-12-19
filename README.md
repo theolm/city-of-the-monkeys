@@ -1,60 +1,125 @@
-# City of the Monkeys
+<p align="center">
+  <img src="build/icon.png" width="112" height="112" alt="City of the Monkeys icon" />
+</p>
 
-A lightweight macOS desktop application for orchestrating multi-stage software engineering workflows across multiple local AI CLI harnesses — inspired by [Orca](https://github.com/stablyai/orca) (MIT).
+<h1 align="center">City of the Monkeys</h1>
 
-Instead of wrapping raw terminal panes, **City of the Monkeys** communicates directly with your already-authenticated local CLIs over their structured protocols and presents them in a unified, quiet, native chat and workflow interface.
+<p align="center">
+  <strong>A native macOS desktop orchestrator for running multi-stage software engineering workflows across your local AI coding CLIs.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/theolm/city-of-the-monkeys/releases"><img src="https://img.shields.io/github/v/release/theolm/city-of-the-monkeys?include_prereleases&style=flat-square&color=4F46E5" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20(arm64%20%7C%20x64)-18181B?style=flat-square" alt="macOS Apple Silicon & Intel" />
+  <img src="https://img.shields.io/badge/built%20with-Electron%20%2B%20React%2019-25235C?style=flat-square" alt="Built with Electron and React 19" />
+</p>
+
+<p align="center">
+  <a href="#installation">Download</a> ·
+  <a href="#how-to-use">How to Use</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#supported-harnesses">Harnesses</a> ·
+  <a href="#development">Development</a>
+</p>
+
+---
+
+Instead of wrapping raw terminal tabs, **City of the Monkeys** connects directly to your locally installed and already-authenticated AI CLIs (**Antigravity**, **Claude Code**, and **Codex**) over their native structured protocols. Run standalone chats or chain specialized stages (**Plan → Implement → Review**) in isolated Git worktrees with real-time streaming, tool approval cards, diff review, and one-click PR shipping — all inside a calm, native macOS interface inspired by [Orca](https://github.com/stablyai/orca).
+
+---
+
+## Installation
+
+### Download for macOS (Recommended)
+
+Grab the latest pre-built `.dmg` from the [GitHub Releases](https://github.com/theolm/city-of-the-monkeys/releases) page:
+
+| Mac Architecture | Installer |
+| :--- | :--- |
+| **Apple Silicon** (M1 / M2 / M3 / M4) | `city-of-the-monkeys-<version>-mac-arm64.dmg` |
+| **Intel Mac** | `city-of-the-monkeys-<version>-mac-x64.dmg` |
+
+1. Open the downloaded `.dmg` and drag **City of the Monkeys** into **Applications**.
+2. Launch the app from Applications or Spotlight.
+
+> [!NOTE]
+> **Unsigned pre-release builds:** Current builds are ad-hoc signed (not yet notarized with an Apple Developer ID). On first launch, macOS Gatekeeper may block the app after copying it to `/Applications`. Run this command once in Terminal to allow it:
+> ```bash
+> xattr -cr "/Applications/City of the Monkeys.app"
+> ```
+
+### Prerequisites
+
+- **macOS** (Apple Silicon or Intel)
+- **Git** installed locally (and optionally **GitHub CLI `gh`** authenticated for one-click Pull Requests)
+- At least one locally installed and authenticated AI CLI harness:
+  - [`agy`](https://antigravity.google) (Antigravity)
+  - [`claude`](https://docs.anthropic.com/en/docs/claude-code) (Claude Code)
+  - [`codex`](https://github.com/openai/codex) (OpenAI Codex)
+
+> **Zero API key management:** City of the Monkeys never stores credentials or requires separate API keys — authentication remains managed by each local CLI, and the app automatically resolves your interactive login shell `PATH` (Homebrew, `nvm`, `mise`, `asdf`, `volta`, `bun`, `pnpm`, `~/.local/bin`, etc.) even when launched from Finder.
+
+---
+
+## How to Use
+
+### 1. Check detected CLIs
+Look at the bottom-left status strip in the sidebar (`Agy`, `Claude`, `Codex`). Green dots confirm the binaries found in your shell `PATH`. Click the refresh icon (or open **Settings → Local CLI Harnesses**) anytime after installing a new CLI.
+
+### 2. Add a local repository
+Click **Add** next to **Your repositories** in the sidebar (or **Add repository** on the welcome screen) and pick any local folder or Git repository. Branch metadata is detected automatically.
+
+### 3. Run a standalone chat or a multi-stage workflow
+- **Standalone Chat:** Click `+` on any repository and pick a harness (`Antigravity`, `Claude Code`, or `Codex`). Stream Markdown replies, inspect collapsible thinking blocks and tool calls, cancel turns mid-stream, and toggle between **Ask** (interactive tool approval cards: *Approve / Allow for session / Deny*) and **Auto-approve**.
+- **Multi-Stage Workflow:** Click **New Workflow** (sidebar or repository row):
+  1. Enter your goal and pick a built-in or custom **Workflow Template** (e.g., *Plan → Implement → Review*).
+  2. Assign a harness, model, agent persona, and **Human Gate** or **Auto-advance** per stage.
+  3. Enable **Git Worktree Isolation** to automatically run the entire workflow on a dedicated branch in `~/.city-of-the-monkeys/worktrees/`, keeping your main working tree clean.
+  4. When a stage pauses at a human gate, review its output, send follow-up tweaks directly in the stage chat, and click **Approve & Continue** — the latest assistant output and optional `git status` / `git diff` are automatically handed off to the next stage.
+
+### 4. Review diffs and ship
+- Open the **Changes** panel in the top-right toolbar to inspect modified and untracked files in a unified diff viewer.
+- Reference any changed file in chat with **Comment in chat**, **Revert** individual files safely, or **Quick Commit** directly from the panel.
+- When a worktree workflow finishes, **Merge** cleanly back into your main branch (blocked automatically if either tree is dirty), **Create GitHub PR** via `gh`, or **Export `.md`** to save a full Markdown report.
+
+### 5. Customize your workspace
+- **Library (`Agents`, `MCP Servers`, `Templates`):** Create reusable agent instructions & discovered skills, manage MCP servers with optional strict MCP isolation per session, and save reusable workflow templates.
+- **Settings:** Switch between **System / Light / Dark** appearance and **7 built-in color schemes** (*Midnight Indigo*, *Yogurt Violet*, *Forest Emerald*, *Graphite & Teal*, *Editorial Rose*, *Pure Ink*, *Stone & Ochre*). The in-app brand mark adapts automatically to your active theme.
+- **Command Palette (`⌘K`):** Jump across repositories, workflows, chats, library views, and theme switches from the keyboard.
 
 ---
 
 ## Features
 
-- **Local Repositories Sidebar**
-  - Add any local folder or Git repository via the native macOS picker.
-  - Automatic Git repository and branch detection.
-  - Organize both multi-stage **Workflows** and standalone **Chats** per repository.
-- **Native Multi-Harness Chat**
-  - Connects directly to locally installed and authenticated CLIs:
-    - **Antigravity (`agy`)** via `agy acp --stdio` (ACP JSON-RPC 2.0)
-    - **Claude Code (`claude`)** via `@anthropic-ai/claude-agent-sdk` pointing to your local `claude` binary
-    - **Codex (`codex`)** via `codex app-server` (JSON-RPC 2.0 over stdio)
-  - Resolves your macOS login shell `PATH` automatically so GUI launches detect Homebrew, `asdf`, `nvm`, and `~/.local/bin` installs.
-  - Real-time Markdown streaming, collapsible thinking blocks, expandable tool call rows, turn cancellation, and interactive **tool approval cards** (*Approve / Allow for session / Deny*) plus per-session *Ask* vs *Auto-approve* toggle.
-- **Multi-Stage Agent Orchestration (Workflows)**
-  - Chain stages across different harnesses (e.g., **Plan** → **Implement** → **Review**).
-  - Automatic **context handoff**: each stage receives the overall goal, stage-specific instructions, outputs from prior stages, and optional `git status` + `git diff`.
-  - **Human approval gates** or **auto-advance** between stages — you can chat directly inside any stage to request tweaks before approving and advancing.
-  - Built-in and customizable **Workflow Templates**.
-- **Git Worktree Isolation, Diff Review & Shipping**
-  - Optionally isolate any workflow in its own **Git Worktree and branch** (`~/.city-of-the-monkeys/worktrees/`) so your main branch stays clean.
-  - Collapsible **Git Diff Panel** with unified diff viewer (including untracked files), one-click **"Comment in chat"** file references, per-file **Revert**, and **Quick Commit**.
-  - Per-stage diff summary badges (`files`, `+additions`, `-deletions`).
-  - One-click **Merge** back to the main branch, **Create GitHub PR** via `gh`, and **Export `.md`** workflow reports.
-- **Desktop Ergonomics**
-  - **`⌘K` Command Palette** for instant navigation across workflows, chats, repositories, and actions.
-  - **Native macOS notifications** when an agent needs tool approval, pauses at a human gate, or finishes in the background.
-  - Monochrome dark and light themes adapted from Orca's design tokens.
+- **Unified Multi-Harness Protocol Layer:** Structured streaming, tool calls, cancellation, and bidirectional permission prompts across `agy`, `claude`, and `codex`.
+- **Workflow Stages Are Real Sessions:** Every workflow stage runs a full native chat session so you can inspect tool calls, approve permissions, and chat directly during human gates.
+- **Isolated Git Worktrees & Safe Shipping:** Per-workflow worktrees, path-traversal-guarded diff/revert operations, clean-tree merge checks, GitHub PR creation, and Markdown report export.
+- **Agents, Skills & Strict MCP Isolation:** Organize local agents, skills, and MCP server configurations with strict per-run isolation.
+- **Native macOS Desktop Experience:** Translucent vibrancy sidebar, unified 48px titlebar, native application menu (`⌘C/V/X/A/Z/Q`), `⌘K` Command Palette, background macOS notifications, and 7 Light/Dark color schemes.
+- **Zero Native C++ Dependencies:** Pure TypeScript + JSON local persistence so installs and Electron upgrades stay fast and reliable.
 
 ---
 
-## Prerequisites
+## Supported Harnesses
 
-- **macOS** (Apple Silicon or Intel)
-- **Node.js 22+** and **pnpm 10+**
-- **Git** (and optionally **GitHub CLI `gh`** authenticated for PR creation)
-- At least one installed and authenticated harness CLI on your machine:
-  - `agy` (Antigravity)
-  - `claude` (Claude Code)
-  - `codex` (OpenAI Codex)
+| Harness | Binary | Protocol |
+| :--- | :--- | :--- |
+| **Antigravity** | `agy` | `agy acp --stdio` (ACP JSON-RPC 2.0) |
+| **Claude Code** | `claude` | `@anthropic-ai/claude-agent-sdk` pointing to your local `claude` binary |
+| **OpenAI Codex** | `codex` | `codex app-server` (JSON-RPC 2.0 over stdio) |
 
 ---
 
-## Quick Start
+## Development
+
+### Build from Source
+
+Requires **Node.js 22+** and **pnpm 10+**:
 
 ```bash
-# Install dependencies
+git clone https://github.com/theolm/city-of-the-monkeys.git
+cd city-of-the-monkeys
 pnpm install
-
-# Launch the Electron app in development mode
 pnpm dev
 ```
 
@@ -64,53 +129,69 @@ pnpm dev
 | :--- | :--- |
 | `pnpm dev` | Run Electron + Vite in development mode with HMR |
 | `pnpm build` | Build main, preload, and renderer bundles to `out/` |
+| `pnpm build:mac` | Package macOS `.app`, `.dmg`, and `.zip` for Apple Silicon (`arm64`) into `release/` |
+| `pnpm build:mac:all` | Package macOS `.dmg` and `.zip` for both `arm64` and `x64` into `release/` |
 | `pnpm typecheck` | Typecheck both Node (`tsconfig.node.json`) and Renderer (`tsconfig.web.json`) |
 | `pnpm test` | Run the Vitest unit test suite |
+
+### Releasing
+
+macOS releases are built and published automatically via [`.github/workflows/release.yml`](.github/workflows/release.yml) on standard GitHub-hosted `macos-15` runners:
+
+```bash
+# 1. Update "version" in package.json (use a suffix like 0.0.2-alpha.1 for pre-releases)
+# 2. Commit and push to main, then tag and push:
+git tag -a v0.0.2 -m "Release v0.0.2"
+git push origin v0.0.2
+```
 
 ---
 
 ## Architecture
 
 ```text
-src/
-├── shared/
-│   ├── types.ts                 # Shared domain types (Projects, Sessions, Workflows, Git)
-│   └── ipc-channels.ts          # Typed IPC channel constants
-├── main/
-│   ├── index.ts                 # Electron lifecycle, macOS titlebar, native notifications
-│   ├── ipc-handlers.ts          # IPC bridge to services
-│   ├── storage/
-│   │   └── store.ts             # Local JSON index + per-session message storage
-│   ├── projects/
-│   │   ├── project-service.ts   # Local directory registration & Git metadata
-│   │   ├── git-service.ts       # Status, unified diff, safe revert, quick commit
-│   │   └── worktree-service.ts  # Isolated Git worktrees, safe merge, gh PR creation
-│   ├── harnesses/
-│   │   ├── types.ts             # Unified AgentHarnessAdapter contract
-│   │   ├── cli-discovery.ts     # Login shell PATH resolution & CLI detection
-│   │   ├── json-rpc-stdio.ts    # Reusable JSON-RPC 2.0 over stdio transport
-│   │   ├── antigravity-adapter.ts
-│   │   ├── claude-adapter.ts
-│   │   ├── codex-adapter.ts
-│   │   └── session-manager.ts   # Turn orchestration, streaming & permission queue
-│   └── workflows/
-│       ├── workflow-runner.ts   # Multi-stage runner, handoff prompts & gates
-│       └── workflow-export.ts   # Markdown report generator
-├── preload/
-│   └── index.ts                 # contextBridge exposing window.api
-└── renderer/src/
-    ├── assets/main.css          # Monochrome Orca-inspired design tokens
-    ├── store/app-store.ts       # Zustand state & IPC event stream reducer
-    └── components/
-        ├── sidebar/             # Repositories, workflows, chats & harness status
-        ├── chat/                # Native chat transcript, tool rows, approval cards
-        ├── workflow/            # Workflow builder modal & stage stepper view
-        ├── changes/             # Collapsible Git diff & quick commit panel
-        └── command/             # Cmd+K Command Palette
+.
+├── .github/workflows/
+│   └── release.yml                  # Automated macOS DMG & ZIP GitHub Release workflow
+├── build/
+│   ├── icon.svg                     # Canonical vector app icon
+│   ├── icon.png                     # 1024×1024 macOS HIG master icon
+│   ├── icon.icns                    # Multi-resolution macOS app icon bundle
+│   └── entitlements.mac.plist       # Hardened Runtime entitlements
+├── electron-builder.yml             # macOS packaging configuration (.app / .dmg / .zip)
+└── src/
+    ├── shared/
+    │   ├── types.ts                 # Shared domain types (Projects, Sessions, Workflows, Git)
+    │   └── ipc-channels.ts          # Typed IPC channel constants
+    ├── main/
+    │   ├── index.ts                 # Electron lifecycle, macOS menu, Dock icon & notifications
+    │   ├── ipc-handlers.ts          # IPC bridge to main-process services
+    │   ├── storage/store.ts         # Local JSON index + per-session message storage
+    │   ├── projects/                # Git metadata, diff/revert/commit & worktree isolation
+    │   ├── harnesses/               # Unified adapter contract, shell PATH discovery & adapters
+    │   ├── mcp/                     # MCP server discovery & configuration
+    │   ├── skills/                  # Local skill discovery
+    │   └── workflows/               # Multi-stage workflow runner & Markdown export
+    ├── preload/
+    │   └── index.ts                 # contextBridge exposing typed window.api
+    └── renderer/src/
+        ├── assets/main.css          # Multi-scheme design tokens & theme-adaptive brand tokens
+        ├── lib/themes.ts            # 7 color schemes with Light / Dark / System parity
+        ├── store/app-store.ts       # Zustand state & IPC event stream reducer
+        └── components/
+            ├── brand/               # Theme-adaptive vector BrandMark
+            ├── sidebar/             # Repositories, workflows, chats & harness status
+            ├── chat/                # Native chat transcript, tool rows & approval cards
+            ├── workflow/            # Workflow builder, stage tabs & templates view
+            ├── changes/             # Collapsible Git diff & quick commit panel
+            ├── agents/              # Agents & skills management view
+            ├── mcp/                 # MCP Servers view
+            ├── settings/            # Appearance, color schemes & CLI harness settings
+            └── command/             # ⌘K Command Palette
 ```
 
 ---
 
 ## Attribution
 
-Design tokens, monochrome UI principles, and harness protocol patterns (ACP, Claude Agent SDK, Codex App Server) are inspired by [`stablyai/orca`](https://github.com/stablyai/orca) (MIT License).
+Design tokens, multi-harness protocol patterns (ACP, Claude Agent SDK, Codex App Server), and desktop workflow ergonomics are inspired by [`stablyai/orca`](https://github.com/stablyai/orca) (MIT License).
