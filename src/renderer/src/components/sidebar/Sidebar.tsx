@@ -27,6 +27,7 @@ import type { HarnessId } from '@shared/types'
 import { getProjectAccentColor } from '@/lib/themes'
 import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/cn'
+import { BrandMark } from '@/components/brand/BrandMark'
 
 const HARNESS_SHORT_LABEL: Record<HarnessId, string> = {
   antigravity: 'Agy',
@@ -104,6 +105,14 @@ export function Sidebar(): React.JSX.Element {
         >
           <PanelLeftClose className="size-4" />
         </button>
+      </div>
+
+      {/* Discreet app brand lockup */}
+      <div className="flex items-center gap-2 px-3 pb-2.5">
+        <BrandMark className="size-5" />
+        <span className="truncate text-xs font-semibold tracking-tight text-foreground">
+          City of the Monkeys
+        </span>
       </div>
 
       {/* Filled Search field (Yogurt-style) */}

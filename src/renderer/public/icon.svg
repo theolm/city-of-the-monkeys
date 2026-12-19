@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+  <title>City of the Monkeys</title>
+  <rect width="128" height="128" rx="29" fill="#151618"/>
+  <path fill="#F6F7F8" d="M31 46 40 33 54 26 H74 L88 33 97 46 93 50 64 59 35 50 Z"/>
+  <path fill="#8F939E" d="M31 46 20 43 14 52 18 68 29 72 35 50 Z"/>
+  <path fill="#8F939E" d="M97 46 108 43 114 52 110 68 99 72 93 50 Z"/>
+  <path fill="#D3D5DA" d="M35 50 29 72 37 93 53 103 51 91 47 83 54 70 44 67 Z"/>
+  <path fill="#BCBFC7" d="M93 50 99 72 91 93 75 103 77 91 81 83 74 70 84 67 Z"/>
+  <path fill="#8F939E" d="M53 103 H75 L77 91 H51 Z"/>
+  <path fill="#FFFFFF" d="M50 62 60 65 57 70 51 68ZM78 62 68 65 71 70 77 68Z"/>
+</svg>

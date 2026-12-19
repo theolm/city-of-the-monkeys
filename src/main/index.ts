@@ -1,4 +1,5 @@
-import { app, BrowserWindow, nativeTheme, Notification, shell } from 'electron'
+import { app, BrowserWindow, nativeImage, nativeTheme, Notification, shell } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import type { SessionStreamEvent } from '../shared/types'
@@ -11,7 +12,15 @@ import { registerIpcHandlers } from './ipc-handlers'
 let mainWindow: BrowserWindow | null = null
 let sessionManager: SessionManager | null = null
 
-function createWindow(): BrowserWindow {
+function resolveAppIconPath(): string | undefined {
+  const candidates = [
+    join(__dirname, '../../build/icon.png'),
+    join(process.resourcesPath, 'icon.png')
+  ]
+  return candidates.find((candidate) => existsSync(candidate))
+}
+
+function createWindow(iconPath?: string): BrowserWindow {
   const isMac = process.platform === 'darwin'
   const win = new BrowserWindow({
     width: 1280,
@@ -19,6 +28,7 @@ function createWindow(): BrowserWindow {
     minWidth: 860,
     minHeight: 560,
     show: false,
+    icon: iconPath,
     backgroundColor: isMac ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#15161D' : '#FAFAFC',
     vibrancy: isMac ? 'under-window' : undefined,
     visualEffectState: isMac ? 'followWindow' : undefined,
@@ -52,6 +62,14 @@ function createWindow(): BrowserWindow {
 
 app.whenReady().then(() => {
   app.setName('City of the Monkeys')
+
+  const appIconPath = resolveAppIconPath()
+  if (process.platform === 'darwin' && appIconPath && app.dock) {
+    const dockIcon = nativeImage.createFromPath(appIconPath)
+    if (!dockIcon.isEmpty()) {
+      app.dock.setIcon(dockIcon)
+    }
+  }
 
   const dataDir = join(app.getPath('userData'), 'city-of-the-monkeys-data')
   const store = new LocalStore(dataDir)
@@ -106,11 +124,11 @@ app.whenReady().then(() => {
   const workflowRunner = new WorkflowRunner(store, sessionManager, emitEvent)
   registerIpcHandlers(() => mainWindow, store, projectService, sessionManager, workflowRunner)
 
-  mainWindow = createWindow()
+  mainWindow = createWindow(appIconPath)
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      mainWindow = createWindow()
+      mainWindow = createWindow(appIconPath)
     }
   })
 })

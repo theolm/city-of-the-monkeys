@@ -12,6 +12,7 @@ import type { HarnessId } from '@shared/types'
 import { getProjectAccentColor } from '@/lib/themes'
 import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/cn'
+import { BrandMark } from '@/components/brand/BrandMark'
 import { MessageList } from './MessageList'
 import { ChatComposer } from './ChatComposer'
 
@@ -54,22 +55,31 @@ export function ChatView(): React.JSX.Element {
       <main className="flex h-full flex-1 flex-col overflow-hidden bg-chat-canvas">
         <div
           className={cn(
-            'app-drag-region flex h-12 shrink-0 items-center border-b border-border px-5',
+            'app-drag-region flex h-12 shrink-0 items-center gap-2 border-b border-border px-5',
             sidebarCollapsed && 'pl-[124px]'
           )}
         >
           {sidebarCollapsed && (
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              title="Show sidebar"
-              className="app-no-drag inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <PanelLeft className="size-4" />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                title="Show sidebar"
+                className="app-no-drag inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <PanelLeft className="size-4" />
+              </button>
+              <div className="flex items-center gap-2">
+                <BrandMark className="size-5" />
+                <span className="text-xs font-semibold tracking-tight text-foreground">
+                  City of the Monkeys
+                </span>
+              </div>
+            </>
           )}
         </div>
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+          <BrandMark className="mb-3.5 size-12 shadow-soft" />
           <h1 className="text-xl font-semibold tracking-tight text-chat-foreground-strong">
             City of the Monkeys
           </h1>
