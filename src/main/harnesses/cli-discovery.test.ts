@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractMarkedPath, resolveShellEnv } from './cli-discovery'
+import { extractMarkedPath, parseAgyModelsOutput, resolveShellEnv } from './cli-discovery'
 
 describe('cli-discovery', () => {
   it('extracts PATH cleanly between sentinel markers even with noisy shell banners', () => {
@@ -27,5 +27,20 @@ describe('cli-discovery', () => {
     expect(parts).toContain('/usr/bin')
     expect(parts).toContain('/opt/homebrew/bin')
     expect(new Set(parts).size).toBe(parts.length)
+  })
+
+  it('parses tab-separated agy models output and ignores status header lines', () => {
+    const raw = [
+      'Fetching available models...',
+      'gemini-4-neon-high\tGemini Neon (High)',
+      'gemini-4-neon-medium\tGemini Neon (Medium)',
+      'gemini-4-neon-high\tDuplicate entry',
+      ''
+    ].join('\n')
+
+    expect(parseAgyModelsOutput(raw)).toEqual([
+      { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' },
+      { id: 'gemini-4-neon-medium', label: 'Gemini Neon (Medium)' }
+    ])
   })
 })

@@ -33,6 +33,22 @@ function createAdapter(harnessId: HarnessId): AgentHarnessAdapter {
   }
 }
 
+function resolveAutoApproveDecision(
+  options: PendingPermissionRequest['options']
+): PermissionDecision {
+  // Prefer allow_once over allow_session so switching back to 'ask' later resumes prompting
+  const option =
+    options.find((o) => o.kind === 'allow_once') ??
+    options.find((o) => o.kind === 'allow_session') ??
+    options.find((o) => o.kind !== 'deny') ??
+    options[0]
+
+  return {
+    optionId: option?.id ?? 'allow_once',
+    kind: option?.kind === 'allow_session' ? 'allow_session' : 'allow_once'
+  }
+}
+
 export class SessionManager {
   private readonly adapters = new Map<string, AgentHarnessAdapter>()
   private readonly pendingPermissions = new Map<string, PendingApprovalResolver>()
@@ -41,7 +57,8 @@ export class SessionManager {
 
   constructor(
     private readonly store: LocalStore,
-    private readonly emitEvent: (event: SessionStreamEvent) => void
+    private readonly emitEvent: (event: SessionStreamEvent) => void,
+    private readonly adapterFactory: (harnessId: HarnessId) => AgentHarnessAdapter = createAdapter
   ) {}
 
   async refreshHarnesses(): Promise<HarnessStatus[]> {
@@ -135,6 +152,35 @@ export class SessionManager {
     }
     this.store.upsertSession(updated)
     this.emitEvent({ type: 'session.updated', session: updated })
+
+    // Keep parent workflow stage metadata in sync when toggling from a workflow stage
+    if (updated.workflowId) {
+      const workflow = this.store.getWorkflow(updated.workflowId)
+      if (workflow) {
+        let changed = false
+        const stages = workflow.stages.map((stage) => {
+          if (stage.sessionId === sessionId && stage.permissionMode !== permissionMode) {
+            changed = true
+            return { ...stage, permissionMode }
+          }
+          return stage
+        })
+        if (changed) {
+          const updatedWorkflow = { ...workflow, stages, updatedAt: Date.now() }
+          this.store.upsertWorkflow(updatedWorkflow)
+          this.emitEvent({ type: 'workflow.updated', workflow: updatedWorkflow })
+        }
+      }
+    }
+
+    // Push live mode change to the active harness adapter
+    this.adapters.get(sessionId)?.setPermissionMode?.(permissionMode)
+
+    // Immediately auto-approve any pending tool cards when switching to auto-approve
+    if (permissionMode === 'auto') {
+      this.autoApprovePendingPermissionsForSession(sessionId)
+    }
+
     return updated
   }
 
@@ -239,7 +285,7 @@ export class SessionManager {
 
     let adapter = this.adapters.get(sessionId)
     if (!adapter) {
-      adapter = createAdapter(session.harnessId)
+      adapter = this.adapterFactory(session.harnessId)
       this.adapters.set(sessionId, adapter)
     }
 
@@ -281,6 +327,12 @@ export class SessionManager {
       inputPreview?: string
       options: PendingPermissionRequest['options']
     }): Promise<PermissionDecision> => {
+      // Check live session permission mode so mid-turn toggles to Auto-approve take effect immediately
+      const liveSession = this.store.getSession(sessionId)
+      if (liveSession?.permissionMode === 'auto') {
+        return resolveAutoApproveDecision(input.options)
+      }
+
       const requestId = randomUUID()
       const request: PendingPermissionRequest = {
         requestId,
@@ -473,6 +525,16 @@ export class SessionManager {
       }
       this.store.upsertSession(updated)
       this.emitEvent({ type: 'session.updated', session: updated })
+    }
+  }
+
+  private autoApprovePendingPermissionsForSession(sessionId: string): void {
+    for (const [requestId, entry] of [...this.pendingPermissions.entries()]) {
+      if (entry.request.sessionId !== sessionId) continue
+      this.pendingPermissions.delete(requestId)
+      const decision = resolveAutoApproveDecision(entry.request.options)
+      this.emitEvent({ type: 'permission.resolved', sessionId, requestId })
+      entry.resolve(decision)
     }
   }
 

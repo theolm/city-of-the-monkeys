@@ -14,6 +14,7 @@ import {
 import type { AgentProfile, HarnessId, PermissionMode } from '@shared/types'
 import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/cn'
+import { getHarnessModels, getModelLabel } from '@/lib/models'
 
 const HARNESS_LABELS: Record<HarnessId, string> = {
   antigravity: 'Antigravity',
@@ -213,7 +214,9 @@ export function AgentsView(): React.JSX.Element {
                     </span>
                   )}
                   <div className="mt-1.5 flex flex-wrap gap-1 font-mono text-3xs text-muted-foreground/80">
-                    {agent.model && <span>{agent.model}</span>}
+                    {agent.model && (
+                      <span>{getModelLabel(harnesses, agent.harnessId, agent.model)}</span>
+                    )}
                     {agent.skillIds.length > 0 && <span>· {agent.skillIds.length} skills</span>}
                     {agent.mcpServerIds.length > 0 && (
                       <span>· {agent.mcpServerIds.length} MCP</span>
@@ -294,9 +297,16 @@ export function AgentsView(): React.JSX.Element {
                 <label className="mb-1 block text-xs font-medium text-foreground">Harness</label>
                 <select
                   value={draft.harnessId}
-                  onChange={(e) =>
-                    setDraft({ ...draft, harnessId: e.target.value as HarnessId })
-                  }
+                  onChange={(e) => {
+                    const nextHarnessId = e.target.value as HarnessId
+                    const nextModels = getHarnessModels(harnesses, nextHarnessId)
+                    const keepModel = nextModels.some((m) => m.id === draft.model)
+                    setDraft({
+                      ...draft,
+                      harnessId: nextHarnessId,
+                      model: keepModel ? draft.model : ''
+                    })
+                  }}
                   className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-ring focus:outline-none"
                 >
                   {harnesses.map((h) => (
@@ -309,15 +319,31 @@ export function AgentsView(): React.JSX.Element {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-foreground">
-                  Model (optional)
+                  Model
                 </label>
-                <input
-                  type="text"
-                  value={draft.model ?? ''}
-                  onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-                  placeholder="CLI default (e.g. gemini-4-neon)"
-                  className="w-full rounded-lg border border-input bg-background px-3 py-1.5 font-mono text-2xs text-foreground placeholder:font-sans placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-                />
+                {(() => {
+                  const availableModels = getHarnessModels(harnesses, draft.harnessId)
+                  const currentModel = draft.model ?? ''
+                  const isCustomSaved =
+                    Boolean(currentModel) && !availableModels.some((m) => m.id === currentModel)
+                  return (
+                    <select
+                      value={currentModel}
+                      onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+                      className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-ring focus:outline-none"
+                    >
+                      <option value="">CLI default</option>
+                      {isCustomSaved && (
+                        <option value={currentModel}>{currentModel} (saved)</option>
+                      )}
+                      {availableModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  )
+                })()}
               </div>
 
               <div>

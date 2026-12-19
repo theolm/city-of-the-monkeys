@@ -12,6 +12,7 @@ import type { HarnessId } from '@shared/types'
 import { getProjectAccentColor } from '@/lib/themes'
 import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/cn'
+import { getModelLabel } from '@/lib/models'
 import { BrandMark } from '@/components/brand/BrandMark'
 import { MessageList } from './MessageList'
 import { ChatComposer } from './ChatComposer'
@@ -186,7 +187,7 @@ export function ChatView(): React.JSX.Element {
           </button>
           {activeSession.model && (
             <span className="hidden rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-3xs text-muted-foreground sm:inline">
-              {activeSession.model}
+              {getModelLabel(harnesses, activeSession.harnessId, activeSession.model)}
             </span>
           )}
           <span className="rounded-full border border-border bg-secondary px-2 py-0.5 text-3xs font-medium text-secondary-foreground">

@@ -1,6 +1,6 @@
 import { JsonRpcStdioClient } from './json-rpc-stdio'
 import { discoverNativeMcpServers } from '../mcp/mcp-discovery'
-import type { McpServerConfig } from '../../shared/types'
+import type { McpServerConfig, PermissionMode } from '../../shared/types'
 import type {
   AgentHarnessAdapter,
   HarnessSessionConfig,
@@ -64,8 +64,16 @@ export class CodexAdapter implements AgentHarnessAdapter {
   private activeCallbacks: HarnessTurnCallbacks | null = null
   private resolveTurn: (() => void) | null = null
   private rejectTurn: ((error: Error) => void) | null = null
-  private activePermissionMode: 'ask' | 'auto' = 'ask'
+  private activePermissionMode: PermissionMode = 'ask'
+  private threadPermissionMode: PermissionMode | null = null
   private sessionAllowedKinds = new Set<string>()
+
+  setPermissionMode(mode: PermissionMode): void {
+    this.activePermissionMode = mode
+    if (mode === 'ask') {
+      this.sessionAllowedKinds.clear()
+    }
+  }
 
   async sendPrompt(
     prompt: string,
@@ -132,6 +140,7 @@ export class CodexAdapter implements AgentHarnessAdapter {
     this.activeCwd = null
     this.activeStrictMcp = null
     this.activeTurnId = null
+    this.threadPermissionMode = null
     this.sessionAllowedKinds.clear()
     this.rejectTurn?.(new Error('Codex session disposed'))
     this.resolveTurn = null
@@ -188,6 +197,27 @@ export class CodexAdapter implements AgentHarnessAdapter {
       this.client.notify('initialized')
     }
 
+    if (this.client && this.threadId && this.threadPermissionMode !== config.permissionMode) {
+      const approvalPolicy = config.permissionMode === 'auto' ? 'never' : 'on-request'
+      const sandbox = config.permissionMode === 'auto' ? 'danger-full-access' : 'workspace-write'
+      try {
+        await this.client.request<Record<string, unknown>>(
+          'thread/resume',
+          {
+            threadId: this.threadId,
+            cwd: config.cwd,
+            approvalPolicy,
+            sandbox
+          },
+          30_000
+        )
+        this.threadPermissionMode = config.permissionMode
+      } catch {
+        // If resume fails, force creating a fresh thread below
+        this.threadId = null
+      }
+    }
+
     if (!this.threadId && this.client) {
       const approvalPolicy = config.permissionMode === 'auto' ? 'never' : 'on-request'
       const sandbox = config.permissionMode === 'auto' ? 'danger-full-access' : 'workspace-write'
@@ -207,6 +237,7 @@ export class CodexAdapter implements AgentHarnessAdapter {
           const thread = asRecord(resumed?.thread)
           if (typeof thread?.id === 'string') {
             this.threadId = thread.id
+            this.threadPermissionMode = config.permissionMode
           }
         } catch {
           // Fall back to starting a new thread
@@ -233,6 +264,7 @@ export class CodexAdapter implements AgentHarnessAdapter {
           throw new Error('Codex app-server did not return a thread id')
         }
         this.threadId = id
+        this.threadPermissionMode = config.permissionMode
       }
 
       callbacks.onEvent({

@@ -64,6 +64,7 @@ export interface AgentHarnessAdapter {
     config: HarnessSessionConfig,
     callbacks: HarnessTurnCallbacks
   ): Promise<void>
+  setPermissionMode?(mode: PermissionMode): void
   cancel(): Promise<void>
   dispose(): Promise<void>
 }

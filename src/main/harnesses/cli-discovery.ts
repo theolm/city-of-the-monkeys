@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import { accessSync, constants, existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { HarnessId, HarnessStatus } from '../../shared/types'
+import type { HarnessId, HarnessModelOption, HarnessStatus } from '../../shared/types'
 
 const execFileAsync = promisify(execFile)
 
@@ -15,6 +15,69 @@ const HARNESS_META: Array<{ id: HarnessId; label: string; binaryName: string }> 
   { id: 'claude', label: 'Claude Code', binaryName: 'claude' },
   { id: 'codex', label: 'Codex', binaryName: 'codex' }
 ]
+
+export const DEFAULT_HARNESS_MODELS: Record<HarnessId, HarnessModelOption[]> = {
+  antigravity: [
+    { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' },
+    { id: 'gemini-4-neon-medium', label: 'Gemini Neon (Medium)' },
+    { id: 'gemini-4-neon-low', label: 'Gemini Neon (Low)' },
+    { id: 'gemini-4-carbon-high', label: 'Gemini Carbon (High)' },
+    { id: 'gemini-4-carbon-medium', label: 'Gemini Carbon (Medium)' }
+  ],
+  claude: [
+    { id: 'claude-opus-4-6', label: 'Claude Opus 4.6' },
+    { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
+    { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5' },
+    { id: 'opus', label: 'Opus (CLI alias)' },
+    { id: 'sonnet', label: 'Sonnet (CLI alias)' },
+    { id: 'haiku', label: 'Haiku (CLI alias)' }
+  ],
+  codex: [
+    { id: 'gpt-5.4', label: 'GPT-5.4' },
+    { id: 'gpt-5.3-codex', label: 'GPT-5.3 Codex' },
+    { id: 'gpt-5.2-codex', label: 'GPT-5.2 Codex' },
+    { id: 'o3', label: 'o3' },
+    { id: 'o4-mini', label: 'o4-mini' }
+  ]
+}
+
+export function parseAgyModelsOutput(output: string): HarnessModelOption[] {
+  const models: HarnessModelOption[] = []
+  const seen = new Set<string>()
+
+  for (const rawLine of output.split('\n')) {
+    const line = rawLine.trim()
+    if (!line || !line.includes('\t')) continue
+    const [rawId, ...labelParts] = line.split('\t')
+    const id = rawId.trim()
+    const label = labelParts.join(' ').trim() || id
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    models.push({ id, label })
+  }
+
+  return models
+}
+
+async function discoverHarnessModels(
+  harnessId: HarnessId,
+  executablePath: string,
+  env: Record<string, string>
+): Promise<HarnessModelOption[]> {
+  if (harnessId === 'antigravity') {
+    try {
+      const { stdout } = await execFileAsync(executablePath, ['models'], {
+        timeout: 5_000,
+        env
+      })
+      const parsed = parseAgyModelsOutput(stdout)
+      if (parsed.length > 0) return parsed
+    } catch {
+      // Fall back to curated defaults
+    }
+  }
+  return DEFAULT_HARNESS_MODELS[harnessId]
+}
 
 let cachedShellEnv: Record<string, string> | null = null
 
@@ -160,17 +223,22 @@ export async function discoverHarnesses(): Promise<HarnessStatus[]> {
           id: meta.id,
           label: meta.label,
           binaryName: meta.binaryName,
-          installed: false
+          installed: false,
+          models: DEFAULT_HARNESS_MODELS[meta.id]
         }
       }
-      const version = await readBinaryVersion(executablePath, env)
+      const [version, models] = await Promise.all([
+        readBinaryVersion(executablePath, env),
+        discoverHarnessModels(meta.id, executablePath, env)
+      ])
       return {
         id: meta.id,
         label: meta.label,
         binaryName: meta.binaryName,
         installed: true,
         executablePath,
-        version
+        version,
+        models
       }
     })
   )

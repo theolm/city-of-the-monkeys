@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Bot, GitBranch, Layers, LayoutTemplate, Play, X } from 'lucide-react'
 import type { HarnessId, WorkflowStageDraft } from '@shared/types'
 import { useAppStore } from '@/store/app-store'
+import { getModelLabel } from '@/lib/models'
 import { cn } from '@/lib/cn'
 
 export function NewWorkflowModal(): React.JSX.Element | null {
@@ -274,7 +275,10 @@ export function NewWorkflowModal(): React.JSX.Element | null {
                       {agents.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name} ({a.harnessId}
-                          {a.model ? ` · ${a.model}` : ''})
+                          {a.model
+                            ? ` · ${getModelLabel(harnesses, a.harnessId, a.model)}`
+                            : ''}
+                          )
                         </option>
                       ))}
                     </select>
