@@ -68,16 +68,26 @@ jobs:
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Build macOS packages (.dmg and .zip)
+        shell: bash
         env:
           # Ad-hoc (unsigned) by default when CSC_LINK secret is not configured.
           # Add CSC_LINK / CSC_KEY_PASSWORD / APPLE_* secrets later to enable signed & notarized builds.
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' && 'true' || 'false' }}
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: pnpm build:mac:all
+          RAW_CSC_LINK: ${{ secrets.CSC_LINK }}
+          RAW_CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          RAW_APPLE_ID: ${{ secrets.APPLE_ID }}
+          RAW_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          RAW_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ -n "${RAW_CSC_LINK}" ]]; then
+            export CSC_LINK="${RAW_CSC_LINK}"
+            export CSC_KEY_PASSWORD="${RAW_CSC_KEY_PASSWORD}"
+            export APPLE_ID="${RAW_APPLE_ID}"
+            export APPLE_APP_SPECIFIC_PASSWORD="${RAW_APPLE_APP_SPECIFIC_PASSWORD}"
+            export APPLE_TEAM_ID="${RAW_APPLE_TEAM_ID}"
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          pnpm build:mac:all
 
       - name: Generate SHA-256 checksums
         shell: bash
