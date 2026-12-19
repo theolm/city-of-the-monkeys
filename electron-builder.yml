@@ -1,0 +1,50 @@
+appId: com.theolm.city-of-the-monkeys
+productName: City of the Monkeys
+copyright: Copyright © 2026 City of the Monkeys contributors
+
+directories:
+  buildResources: build
+  output: release
+
+asar: true
+npmRebuild: false
+
+files:
+  - out/**/*
+  - package.json
+  - '!**/node_modules/@anthropic-ai/claude-agent-sdk-*{,/**/*}'
+  - '!**/*.map'
+  - '!**/*.test.*'
+
+mac:
+  icon: build/icon.icns
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSDesktopFolderUsageDescription: City of the Monkeys accesses local repositories you open from Desktop.
+    NSDocumentsFolderUsageDescription: City of the Monkeys accesses local repositories you open from Documents.
+    NSDownloadsFolderUsageDescription: City of the Monkeys accesses local repositories you open from Downloads.
+  target:
+    - dmg
+    - zip
+
+dmg:
+  title: '${productName} ${version}'
+  icon: build/icon.icns
+  iconSize: 100
+  window:
+    width: 540
+    height: 380
+  contents:
+    - x: 145
+      y: 190
+      type: file
+    - x: 395
+      y: 190
+      type: link
+      path: /Applications
+
+artifactName: '${name}-${version}-${os}-${arch}.${ext}'

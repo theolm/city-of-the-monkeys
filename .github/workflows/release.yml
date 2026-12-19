@@ -1,0 +1,121 @@
+name: Release macOS
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      create_draft_release:
+        description: 'Create a draft GitHub Release using package.json version'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-mac:
+    name: Build macOS DMG (arm64 & x64)
+    # Standard GitHub-hosted macOS runner: free for public repositories
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit tests
+        run: pnpm test
+
+      - name: Resolve release tag and verify version
+        id: meta
+        shell: bash
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            EXPECTED_TAG="v${PKG_VERSION}"
+            if [[ "${TAG_NAME}" != "${EXPECTED_TAG}" ]]; then
+              echo "::error::Tag ${TAG_NAME} does not match package.json version (${EXPECTED_TAG}). Update package.json before tagging."
+              exit 1
+            fi
+          else
+            TAG_NAME="v${PKG_VERSION}"
+          fi
+          echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Build macOS packages (.dmg and .zip)
+        env:
+          # Ad-hoc (unsigned) by default when CSC_LINK secret is not configured.
+          # Add CSC_LINK / CSC_KEY_PASSWORD / APPLE_* secrets later to enable signed & notarized builds.
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' && 'true' || 'false' }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: pnpm build:mac:all
+
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          cd release
+          shasum -a 256 *.dmg *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: city-of-the-monkeys-${{ steps.meta.outputs.version }}-mac
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag' || inputs.create_draft_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: City of the Monkeys ${{ steps.meta.outputs.tag }}
+          draft: ${{ github.ref_type != 'tag' }}
+          prerelease: ${{ contains(steps.meta.outputs.tag, '-') }}
+          generate_release_notes: true
+          body: |
+            ### macOS Installation
+
+            - **Apple Silicon (M1/M2/M3/M4)**: download `city-of-the-monkeys-${{ steps.meta.outputs.version }}-mac-arm64.dmg`
+            - **Intel Mac**: download `city-of-the-monkeys-${{ steps.meta.outputs.version }}-mac-x64.dmg`
+
+            > **Note (unsigned build):** This release is currently ad-hoc signed (not notarized with an Apple Developer ID). On first launch, macOS Gatekeeper may block the app after dragging it into `/Applications`. To allow it, run once in Terminal:
+            > ```bash
+            > xattr -cr "/Applications/City of the Monkeys.app"
+            > ```
+          files: |
+            release/*.dmg
+            release/*.zip
+            release/SHA256SUMS.txt
