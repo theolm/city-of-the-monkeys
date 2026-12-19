@@ -92,10 +92,12 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
     config: HarnessSessionConfig,
     callbacks: HarnessTurnCallbacks
   ): Promise<void> {
-    this.activeCallbacks = callbacks
     this.livePermissionMode = config.permissionMode
 
     try {
+      // Keep activeCallbacks unset during ensureSession so historical session/load replays
+      // never leak into the new assistant message.
+      this.activeCallbacks = null
       await this.ensureSession(config, callbacks)
 
       if (!this.client || !this.acpSessionId) {
@@ -108,6 +110,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
           : prompt
       this.appliedSystemPrompt = true
 
+      this.activeCallbacks = callbacks
       const result = await this.client.request<Record<string, unknown>>(
         'session/prompt',
         {
@@ -218,6 +221,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
             30_000
           )
           this.acpSessionId = config.nativeSessionId
+          this.appliedSystemPrompt = true
           model = extractCurrentModel(loaded)
         } catch {
           // Fall through to creating a fresh ACP session
@@ -273,6 +277,8 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
 
     const update = asRecord(envelope?.update)
     if (!update) return
+    const updateMeta = asRecord(update._meta)
+    if (updateMeta?.isReplay === true) return
 
     const kind = update.sessionUpdate
     if (kind === 'agent_message_chunk') {
