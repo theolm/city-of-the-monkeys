@@ -1,11 +1,14 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { accessSync, constants, existsSync } from 'node:fs'
+import { accessSync, constants, existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { HarnessId, HarnessStatus } from '../../shared/types'
 
 const execFileAsync = promisify(execFile)
+
+const PATH_START_MARKER = '__COTM_PATH_START__'
+const PATH_END_MARKER = '__COTM_PATH_END__'
 
 const HARNESS_META: Array<{ id: HarnessId; label: string; binaryName: string }> = [
   { id: 'antigravity', label: 'Antigravity', binaryName: 'agy' },
@@ -15,9 +18,55 @@ const HARNESS_META: Array<{ id: HarnessId; label: string; binaryName: string }> 
 
 let cachedShellEnv: Record<string, string> | null = null
 
+export function extractMarkedPath(output: string): string | undefined {
+  const startIdx = output.indexOf(PATH_START_MARKER)
+  if (startIdx === -1) return undefined
+  const afterStart = startIdx + PATH_START_MARKER.length
+  const endIdx = output.indexOf(PATH_END_MARKER, afterStart)
+  if (endIdx === -1) return undefined
+  const value = output.slice(afterStart, endIdx).trim()
+  return value || undefined
+}
+
+function discoverNvmBinDirs(home: string): string[] {
+  const versionsDir = join(home, '.nvm', 'versions', 'node')
+  if (!existsSync(versionsDir)) return []
+  try {
+    return readdirSync(versionsDir)
+      .sort()
+      .reverse()
+      .map((entry) => join(versionsDir, entry, 'bin'))
+      .filter((dir) => existsSync(dir))
+  } catch {
+    return []
+  }
+}
+
+async function probeShellPath(shell: string, baseEnv: Record<string, string>): Promise<string | undefined> {
+  const probeCmd = `printf "${PATH_START_MARKER}%s${PATH_END_MARKER}" "$PATH"`
+  // Try interactive login shell first so ~/.zshrc and ~/.zprofile (nvm, fnm, mise, Homebrew) are both loaded
+  // when Electron is launched from Finder/Spotlight with a minimal GUI PATH.
+  for (const args of [
+    ['-ilc', probeCmd],
+    ['-lc', probeCmd]
+  ]) {
+    try {
+      const { stdout } = await execFileAsync(shell, args, {
+        timeout: 3_000,
+        env: baseEnv
+      })
+      const extracted = extractMarkedPath(stdout)
+      if (extracted) return extracted
+    } catch {
+      // Try next shell mode
+    }
+  }
+  return undefined
+}
+
 /**
- * Resolves the user's login shell PATH on macOS so GUI-launched Electron apps can locate
- * CLIs installed via Homebrew, asdf, nvm, ~/.local/bin, etc.
+ * Resolves the user's login/interactive shell PATH on macOS so GUI-launched Electron apps
+ * can locate CLIs installed via Homebrew, nvm, fnm, mise, asdf, volta, pnpm, ~/.local/bin, etc.
  */
 export async function resolveShellEnv(): Promise<Record<string, string>> {
   if (cachedShellEnv) return { ...cachedShellEnv }
@@ -30,9 +79,16 @@ export async function resolveShellEnv(): Promise<Record<string, string>> {
   const home = homedir()
   const fallbackDirs = [
     join(home, '.local', 'bin'),
+    join(home, '.local', 'share', 'mise', 'shims'),
     join(home, '.asdf', 'shims'),
     join(home, '.volta', 'bin'),
     join(home, '.bun', 'bin'),
+    join(home, '.npm-global', 'bin'),
+    join(home, 'Library', 'pnpm'),
+    join(home, '.local', 'share', 'pnpm'),
+    join(home, '.cargo', 'bin'),
+    join(home, 'go', 'bin'),
+    ...discoverNvmBinDirs(home),
     '/opt/homebrew/bin',
     '/opt/homebrew/sbin',
     '/usr/local/bin',
@@ -43,16 +99,9 @@ export async function resolveShellEnv(): Promise<Record<string, string>> {
   let shellPath = baseEnv.PATH ?? ''
   if (process.platform === 'darwin' || process.platform === 'linux') {
     const shell = baseEnv.SHELL || '/bin/zsh'
-    try {
-      const { stdout } = await execFileAsync(shell, ['-lc', 'printf "%s" "$PATH"'], {
-        timeout: 3_000,
-        env: baseEnv
-      })
-      if (stdout.trim()) {
-        shellPath = stdout.trim()
-      }
-    } catch {
-      // Fallback to inherited PATH + common directories
+    const probed = await probeShellPath(shell, baseEnv)
+    if (probed) {
+      shellPath = probed
     }
   }
 

@@ -1,4 +1,13 @@
-import { app, BrowserWindow, nativeImage, nativeTheme, Notification, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  nativeImage,
+  nativeTheme,
+  Notification,
+  shell,
+  type MenuItemConstructorOptions
+} from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
@@ -18,6 +27,70 @@ function resolveAppIconPath(): string | undefined {
     join(process.resourcesPath, 'icon.png')
   ]
   return candidates.find((candidate) => existsSync(candidate))
+}
+
+function setupApplicationMenu(): void {
+  if (process.platform !== 'darwin') return
+
+  const template: MenuItemConstructorOptions[] = [
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' }
+      ]
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'pasteAndMatchStyle' },
+        { role: 'delete' },
+        { role: 'selectAll' }
+      ]
+    },
+    {
+      label: 'View',
+      submenu: [
+        ...(!app.isPackaged
+          ? ([
+              { role: 'reload' },
+              { role: 'forceReload' },
+              { role: 'toggleDevTools' },
+              { type: 'separator' }
+            ] as MenuItemConstructorOptions[])
+          : []),
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' }
+      ]
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { role: 'front' }
+      ]
+    }
+  ]
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
 function createWindow(iconPath?: string): BrowserWindow {
@@ -62,9 +135,10 @@ function createWindow(iconPath?: string): BrowserWindow {
 
 app.whenReady().then(() => {
   app.setName('City of the Monkeys')
+  setupApplicationMenu()
 
   const appIconPath = resolveAppIconPath()
-  if (process.platform === 'darwin' && appIconPath && app.dock) {
+  if (process.platform === 'darwin' && !app.isPackaged && appIconPath && app.dock) {
     const dockIcon = nativeImage.createFromPath(appIconPath)
     if (!dockIcon.isEmpty()) {
       app.dock.setIcon(dockIcon)
