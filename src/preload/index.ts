@@ -1,10 +1,11 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import type {
   AgentProfile,
   AppSnapshot,
   ChatMessage,
   ChatSession,
+  ComposerAttachment,
   CreateWorkflowInput,
   DiscoveredMcpServer,
   FilePeek,
@@ -43,6 +44,7 @@ export type ElectronApi = {
     sessionId: string,
     permissionMode: PermissionMode
   ) => Promise<ChatSession | undefined>
+  setSessionModel: (sessionId: string, model?: string) => Promise<ChatSession | undefined>
   getMessages: (sessionId: string) => Promise<ChatMessage[]>
   getPendingPermissions: (sessionId: string) => Promise<PendingPermissionRequest[]>
   sendMessage: (sessionId: string, text: string) => Promise<void>
@@ -90,6 +92,19 @@ export type ElectronApi = {
   /** Loads a local or remote image as a data URL so the renderer CSP stays strict. */
   loadChatImage: (sessionId: string | null, src: string) => Promise<LoadedChatImage>
   copyImageToClipboard: (pngOrJpegDataUrl: string) => Promise<void>
+  listWorkspaceFiles: (sessionId: string | null) => Promise<string[]>
+  pickComposerAttachments: (sessionId: string | null) => Promise<ComposerAttachment[]>
+  inspectComposerAttachment: (
+    sessionId: string | null,
+    filePath: string
+  ) => Promise<ComposerAttachment | null>
+  saveClipboardImage: (
+    sessionId: string | null,
+    base64: string,
+    mimeType: string
+  ) => Promise<ComposerAttachment>
+  /** Resolves a dragged/dropped File object to its local filesystem path via Electron webUtils. */
+  getPathForFile: (file: File) => string
   onSessionEvent: (listener: (event: SessionStreamEvent) => void) => () => void
 }
 
@@ -108,6 +123,8 @@ const api: ElectronApi = {
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_RENAME, sessionId, title),
   setPermissionMode: (sessionId, permissionMode) =>
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_SET_PERMISSION_MODE, sessionId, permissionMode),
+  setSessionModel: (sessionId, model) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_SET_MODEL, sessionId, model),
   getMessages: (sessionId) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_MESSAGES, sessionId),
   getPendingPermissions: (sessionId) =>
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_PENDING_PERMISSIONS, sessionId),
@@ -156,6 +173,15 @@ const api: ElectronApi = {
     ipcRenderer.invoke(IPC_CHANNELS.FILE_REVEAL_LINK, sessionId, href),
   loadChatImage: (sessionId, src) => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_LOAD_IMAGE, sessionId, src),
   copyImageToClipboard: (dataUrl) => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_COPY_IMAGE, dataUrl),
+  listWorkspaceFiles: (sessionId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_LIST_FILES, sessionId),
+  pickComposerAttachments: (sessionId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.COMPOSER_PICK_ATTACHMENTS, sessionId),
+  inspectComposerAttachment: (sessionId, filePath) =>
+    ipcRenderer.invoke(IPC_CHANNELS.COMPOSER_INSPECT_ATTACHMENT, sessionId, filePath),
+  saveClipboardImage: (sessionId, base64, mimeType) =>
+    ipcRenderer.invoke(IPC_CHANNELS.COMPOSER_SAVE_CLIPBOARD_IMAGE, sessionId, base64, mimeType),
+  getPathForFile: (file) => webUtils.getPathForFile(file),
   onSessionEvent: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: SessionStreamEvent): void => {
       listener(payload)

@@ -8,10 +8,12 @@ import {
   type ResolvedTheme,
   type ThemeMode
 } from '@/lib/themes'
+import { buildPromptWithAttachments } from '@/lib/composer/composer-helpers'
 import type {
   AgentProfile,
   ChatMessage,
   ChatSession,
+  ComposerAttachment,
   CreateWorkflowInput,
   HarnessId,
   HarnessStatus,
@@ -19,6 +21,7 @@ import type {
   PendingPermissionRequest,
   PermissionMode,
   Project,
+  QueuedMessage,
   SessionStreamEvent,
   SkillSummary,
   WorkflowRun,
@@ -26,6 +29,45 @@ import type {
 } from '@shared/types'
 
 export type MainView = 'workspace' | 'agents' | 'mcps' | 'templates' | 'settings'
+
+export type ComposerDraft = {
+  text: string
+  attachments: ComposerAttachment[]
+}
+
+const EMPTY_DRAFT: ComposerDraft = { text: '', attachments: [] }
+const DRAFTS_STORAGE_KEY = 'cotm.composerDrafts.v1'
+
+function loadStoredDrafts(): Record<string, ComposerDraft> {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage.getItem(DRAFTS_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as Record<string, ComposerDraft>
+    if (!parsed || typeof parsed !== 'object') return {}
+    return parsed
+  } catch {
+    return {}
+  }
+}
+
+function persistDrafts(drafts: Record<string, ComposerDraft>): void {
+  if (typeof window === 'undefined') return
+  try {
+    // Strip base64 previews before writing to localStorage so storage stays compact
+    const compact: Record<string, ComposerDraft> = {}
+    for (const [sessionId, draft] of Object.entries(drafts)) {
+      if (!draft.text && draft.attachments.length === 0) continue
+      compact[sessionId] = {
+        text: draft.text,
+        attachments: draft.attachments.map(({ previewDataUrl: _omit, ...rest }) => rest)
+      }
+    }
+    window.localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(compact))
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 type AppState = {
   initialized: boolean
@@ -50,6 +92,8 @@ type AppState = {
   changesRefreshToken: number
   changesFocusFile: string | null
   composerDraftInjection: { id: number; text: string } | null
+  draftsBySession: Record<string, ComposerDraft>
+  queueBySession: Record<string, QueuedMessage[]>
   messagesBySession: Record<string, ChatMessage[]>
   pendingPermissionsBySession: Record<string, PendingPermissionRequest[]>
   errorBanner: string | null
@@ -69,9 +113,18 @@ type AppState = {
   selectSession: (sessionId: string) => Promise<void>
   deleteSession: (sessionId: string) => Promise<void>
   setPermissionMode: (sessionId: string, mode: PermissionMode) => Promise<void>
+  setSessionModel: (sessionId: string, model?: string) => Promise<void>
   sendMessage: (sessionId: string, text: string) => Promise<void>
   stopTurn: (sessionId: string) => Promise<void>
   respondPermission: (requestId: string, optionId: string) => Promise<void>
+  setDraftText: (sessionId: string, text: string) => void
+  addDraftAttachments: (sessionId: string, attachments: ComposerAttachment[]) => void
+  removeDraftAttachment: (sessionId: string, attachmentId: string) => void
+  clearDraft: (sessionId: string) => void
+  enqueueMessage: (sessionId: string, text: string, attachments: ComposerAttachment[]) => void
+  removeQueuedMessage: (sessionId: string, messageId: string) => void
+  editQueuedMessage: (sessionId: string, messageId: string) => void
+  sendQueuedMessageNow: (sessionId: string, messageId: string) => Promise<void>
 
   openWorkflowModal: (projectId: string) => void
   closeWorkflowModal: () => void
@@ -142,6 +195,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   changesRefreshToken: 0,
   changesFocusFile: null,
   composerDraftInjection: null,
+  draftsBySession: loadStoredDrafts(),
+  queueBySession: {},
   messagesBySession: {},
   pendingPermissionsBySession: {},
   errorBanner: null,
@@ -299,6 +354,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     }))
   },
 
+  setSessionModel: async (sessionId, model) => {
+    const updated = await window.api.setSessionModel(sessionId, model)
+    if (!updated) return
+    set((state) => ({
+      sessions: state.sessions.map((s) => (s.id === updated.id ? updated : s))
+    }))
+  },
+
   sendMessage: async (sessionId, text) => {
     set({ errorBanner: null })
     try {
@@ -314,6 +377,150 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   respondPermission: async (requestId, optionId) => {
     await window.api.respondPermission(requestId, optionId)
+  },
+
+  setDraftText: (sessionId, text) => {
+    set((state) => {
+      const current = state.draftsBySession[sessionId] ?? EMPTY_DRAFT
+      const next = { ...state.draftsBySession, [sessionId]: { ...current, text } }
+      persistDrafts(next)
+      return { draftsBySession: next }
+    })
+  },
+
+  addDraftAttachments: (sessionId, incoming) => {
+    if (incoming.length === 0) return
+    set((state) => {
+      const current = state.draftsBySession[sessionId] ?? EMPTY_DRAFT
+      const existingPaths = new Set(current.attachments.map((a) => a.absPath))
+      const deduped = incoming.filter((a) => !existingPaths.has(a.absPath))
+      if (deduped.length === 0) return state
+      const next = {
+        ...state.draftsBySession,
+        [sessionId]: {
+          ...current,
+          attachments: [...current.attachments, ...deduped]
+        }
+      }
+      persistDrafts(next)
+      return { draftsBySession: next }
+    })
+  },
+
+  removeDraftAttachment: (sessionId, attachmentId) => {
+    set((state) => {
+      const current = state.draftsBySession[sessionId]
+      if (!current) return state
+      const next = {
+        ...state.draftsBySession,
+        [sessionId]: {
+          ...current,
+          attachments: current.attachments.filter((a) => a.id !== attachmentId)
+        }
+      }
+      persistDrafts(next)
+      return { draftsBySession: next }
+    })
+  },
+
+  clearDraft: (sessionId) => {
+    set((state) => {
+      if (!state.draftsBySession[sessionId]) return state
+      const next = { ...state.draftsBySession }
+      delete next[sessionId]
+      persistDrafts(next)
+      return { draftsBySession: next }
+    })
+  },
+
+  enqueueMessage: (sessionId, text, attachments) => {
+    const trimmed = text.trim()
+    if (!trimmed && attachments.length === 0) return
+    const item: QueuedMessage = {
+      id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      text,
+      attachments,
+      createdAt: Date.now()
+    }
+    set((state) => ({
+      queueBySession: {
+        ...state.queueBySession,
+        [sessionId]: [...(state.queueBySession[sessionId] ?? []), item]
+      }
+    }))
+  },
+
+  removeQueuedMessage: (sessionId, messageId) => {
+    set((state) => {
+      const list = state.queueBySession[sessionId] ?? []
+      return {
+        queueBySession: {
+          ...state.queueBySession,
+          [sessionId]: list.filter((m) => m.id !== messageId)
+        }
+      }
+    })
+  },
+
+  editQueuedMessage: (sessionId, messageId) => {
+    const list = get().queueBySession[sessionId] ?? []
+    const target = list.find((m) => m.id === messageId)
+    if (!target) return
+    set((state) => {
+      const currentDraft = state.draftsBySession[sessionId] ?? EMPTY_DRAFT
+      const mergedText = currentDraft.text
+        ? `${currentDraft.text}\n${target.text}`
+        : target.text
+      const existingPaths = new Set(currentDraft.attachments.map((a) => a.absPath))
+      const mergedAttachments = [
+        ...currentDraft.attachments,
+        ...target.attachments.filter((a) => !existingPaths.has(a.absPath))
+      ]
+      const nextDrafts = {
+        ...state.draftsBySession,
+        [sessionId]: { text: mergedText, attachments: mergedAttachments }
+      }
+      persistDrafts(nextDrafts)
+      return {
+        draftsBySession: nextDrafts,
+        queueBySession: {
+          ...state.queueBySession,
+          [sessionId]: (state.queueBySession[sessionId] ?? []).filter((m) => m.id !== messageId)
+        }
+      }
+    })
+  },
+
+  sendQueuedMessageNow: async (sessionId, messageId) => {
+    const list = get().queueBySession[sessionId] ?? []
+    const target = list.find((m) => m.id === messageId)
+    if (!target) return
+    const session = get().sessions.find((s) => s.id === sessionId)
+    if (session?.isRunning) {
+      // Move this item to the front of the queue and stop the current turn;
+      // applyStreamEvent will immediately dispatch it when the turn finishes.
+      set((state) => ({
+        queueBySession: {
+          ...state.queueBySession,
+          [sessionId]: [
+            target,
+            ...(state.queueBySession[sessionId] ?? []).filter((m) => m.id !== messageId)
+          ]
+        }
+      }))
+      await get().stopTurn(sessionId)
+      return
+    }
+    set((state) => ({
+      queueBySession: {
+        ...state.queueBySession,
+        [sessionId]: (state.queueBySession[sessionId] ?? []).filter((m) => m.id !== messageId)
+      }
+    }))
+    const prompt = buildPromptWithAttachments(target.text, target.attachments)
+    if (prompt) {
+      await get().sendMessage(sessionId, prompt)
+    }
   },
 
   openWorkflowModal: (projectId) => set({ workflowModalProjectId: projectId }),
@@ -483,6 +690,24 @@ export const useAppStore = create<AppState>((set, get) => ({
           ...(finishedTurn ? { changesRefreshToken: state.changesRefreshToken + 1 } : {})
         }
       })
+
+      // Auto-dispatch the next queued follow-up message when the active turn finishes
+      if (finishedTurn) {
+        const queue = get().queueBySession[event.session.id] ?? []
+        if (queue.length > 0) {
+          const [nextItem, ...rest] = queue
+          set((state) => ({
+            queueBySession: {
+              ...state.queueBySession,
+              [event.session.id]: rest
+            }
+          }))
+          const prompt = buildPromptWithAttachments(nextItem.text, nextItem.attachments)
+          if (prompt) {
+            void get().sendMessage(event.session.id, prompt)
+          }
+        }
+      }
       return
     }
 

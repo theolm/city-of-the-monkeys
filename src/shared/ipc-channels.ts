@@ -10,6 +10,7 @@ export const IPC_CHANNELS = {
   SESSION_DELETE: 'session:delete',
   SESSION_RENAME: 'session:rename',
   SESSION_SET_PERMISSION_MODE: 'session:set-permission-mode',
+  SESSION_SET_MODEL: 'session:set-model',
   SESSION_GET_MESSAGES: 'session:get-messages',
   SESSION_GET_PENDING_PERMISSIONS: 'session:get-pending-permissions',
   SESSION_SEND_MESSAGE: 'session:send-message',
@@ -41,5 +42,9 @@ export const IPC_CHANNELS = {
   FILE_REVEAL_LINK: 'file:reveal-link',
   MEDIA_LOAD_IMAGE: 'media:load-image',
   MEDIA_COPY_IMAGE: 'media:copy-image',
+  WORKSPACE_LIST_FILES: 'workspace:list-files',
+  COMPOSER_PICK_ATTACHMENTS: 'composer:pick-attachments',
+  COMPOSER_INSPECT_ATTACHMENT: 'composer:inspect-attachment',
+  COMPOSER_SAVE_CLIPBOARD_IMAGE: 'composer:save-clipboard-image',
   SESSION_EVENT: 'session:event'
 } as const

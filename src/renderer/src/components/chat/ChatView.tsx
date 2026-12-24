@@ -16,6 +16,7 @@ import { getModelLabel } from '@/lib/models'
 import { BrandMark } from '@/components/brand/BrandMark'
 import { MessageList } from './MessageList'
 import { ChatComposer } from './ChatComposer'
+import { ChatDropZone } from './composer/ChatDropZone'
 
 export function ChatView(): React.JSX.Element {
   const projects = useAppStore((s) => s.projects)
@@ -34,6 +35,7 @@ export function ChatView(): React.JSX.Element {
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const setPermissionMode = useAppStore((s) => s.setPermissionMode)
+  const setSessionModel = useAppStore((s) => s.setSessionModel)
   const sendMessage = useAppStore((s) => s.sendMessage)
   const stopTurn = useAppStore((s) => s.stopTurn)
   const respondPermission = useAppStore((s) => s.respondPermission)
@@ -126,7 +128,10 @@ export function ChatView(): React.JSX.Element {
   const pendingPermissions = pendingPermissionsBySession[activeSession.id] ?? []
 
   return (
-    <main className="flex h-full flex-1 flex-col overflow-hidden bg-chat-canvas">
+    <ChatDropZone
+      sessionId={activeSession.id}
+      className="relative flex h-full flex-1 flex-col overflow-hidden bg-chat-canvas"
+    >
       {/* Unified 48px Header bar */}
       <header
         className={cn(
@@ -225,13 +230,16 @@ export function ChatView(): React.JSX.Element {
 
       {/* Composer */}
       <ChatComposer
+        sessionId={activeSession.id}
         harness={activeHarness}
+        model={activeSession.model}
         permissionMode={activeSession.permissionMode}
         isRunning={activeSession.isRunning}
         onSend={(text) => void sendMessage(activeSession.id, text)}
         onStop={() => void stopTurn(activeSession.id)}
         onTogglePermissionMode={(mode) => void setPermissionMode(activeSession.id, mode)}
+        onChangeModel={(nextModel) => void setSessionModel(activeSession.id, nextModel)}
       />
-    </main>
+    </ChatDropZone>
   )
 }

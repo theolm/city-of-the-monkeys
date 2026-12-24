@@ -184,6 +184,22 @@ export class SessionManager {
     return updated
   }
 
+  setModel(sessionId: string, model?: string): ChatSession | undefined {
+    const existing = this.store.getSession(sessionId)
+    if (!existing) return undefined
+    const normalized = model?.trim() || undefined
+    if (existing.model === normalized) return existing
+
+    const updated: ChatSession = {
+      ...existing,
+      model: normalized,
+      updatedAt: Date.now()
+    }
+    this.store.upsertSession(updated)
+    this.emitEvent({ type: 'session.updated', session: updated })
+    return updated
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     this.cancelPendingPermissionsForSession(sessionId)
     const adapter = this.adapters.get(sessionId)

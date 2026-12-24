@@ -1,4 +1,5 @@
 import {
+  app,
   clipboard,
   dialog,
   ipcMain,
@@ -8,7 +9,8 @@ import {
   shell,
   type BrowserWindow
 } from 'electron'
-import { statSync, writeFileSync, type Stats } from 'node:fs'
+import { mkdirSync, statSync, writeFileSync, type Stats } from 'node:fs'
+import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import type {
@@ -33,13 +35,17 @@ import { renderWorkflowMarkdown } from './workflows/workflow-export'
 import {
   describeFileLink,
   fetchRemoteImageAsDataUrl,
+  getImageMimeType,
+  getRelativePathInside,
   isSafeToOpen,
+  MAX_PEEK_IMAGE_BYTES,
   peekFileLink,
   readLocalImageAsDataUrl,
   resolveLocalPath
 } from './media/local-file-service'
-import { isRemoteUrl } from '../shared/file-links'
-import type { LoadedChatImage, OpenFileLinkResult } from '../shared/types'
+import { listWorkspaceFiles } from './projects/file-index-service'
+import { isImagePath, isRemoteUrl } from '../shared/file-links'
+import type { ComposerAttachment, LoadedChatImage, OpenFileLinkResult } from '../shared/types'
 
 export function registerIpcHandlers(
   getWindow: () => BrowserWindow | null,
@@ -134,6 +140,13 @@ export function registerIpcHandlers(
     IPC_CHANNELS.SESSION_SET_PERMISSION_MODE,
     (_event, sessionId: string, permissionMode: PermissionMode) => {
       return sessionManager.setPermissionMode(sessionId, permissionMode)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.SESSION_SET_MODEL,
+    (_event, sessionId: string, model?: string) => {
+      return sessionManager.setModel(sessionId, model)
     }
   )
 
@@ -412,6 +425,118 @@ export function registerIpcHandlers(
     if (image.isEmpty()) throw new Error('Could not decode image.')
     clipboard.writeImage(image)
   })
+
+  const buildAttachmentFromPath = async (
+    absPath: string,
+    baseDir?: string
+  ): Promise<ComposerAttachment | null> => {
+    let stat: Stats
+    try {
+      stat = statSync(absPath)
+    } catch {
+      return null
+    }
+    if (!stat.isFile()) return null
+    const isImage = isImagePath(absPath)
+    const mimeType = isImage ? (getImageMimeType(absPath) ?? undefined) : undefined
+    const previewDataUrl =
+      isImage && stat.size <= MAX_PEEK_IMAGE_BYTES
+        ? await readLocalImageAsDataUrl(absPath, MAX_PEEK_IMAGE_BYTES).catch(() => undefined)
+        : undefined
+    const relativePath = getRelativePathInside(baseDir, absPath)
+    return {
+      id: `att-${randomUUID().slice(0, 8)}`,
+      name: basename(absPath),
+      absPath,
+      ...(relativePath ? { relativePath } : {}),
+      isImage,
+      ...(mimeType ? { mimeType } : {}),
+      size: stat.size,
+      ...(previewDataUrl ? { previewDataUrl } : {})
+    }
+  }
+
+  ipcMain.handle(
+    IPC_CHANNELS.WORKSPACE_LIST_FILES,
+    async (_event, sessionId: string | null): Promise<string[]> => {
+      const baseDir = resolveSessionBaseDir(sessionId)
+      if (!baseDir) return []
+      return listWorkspaceFiles(baseDir)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.COMPOSER_PICK_ATTACHMENTS,
+    async (_event, sessionId: string | null): Promise<ComposerAttachment[]> => {
+      const baseDir = resolveSessionBaseDir(sessionId)
+      const win = getWindow()
+      const dialogOpts: Electron.OpenDialogOptions = {
+        title: 'Attach files or images',
+        buttonLabel: 'Attach',
+        defaultPath: baseDir,
+        properties: ['openFile', 'multiSelections']
+      }
+      const res = win
+        ? await dialog.showOpenDialog(win, dialogOpts)
+        : await dialog.showOpenDialog(dialogOpts)
+      if (res.canceled || res.filePaths.length === 0) return []
+      const built = await Promise.all(
+        res.filePaths.map((filePath) => buildAttachmentFromPath(filePath, baseDir))
+      )
+      return built.filter((item): item is ComposerAttachment => item !== null)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.COMPOSER_INSPECT_ATTACHMENT,
+    async (_event, sessionId: string | null, filePath: string): Promise<ComposerAttachment | null> => {
+      if (typeof filePath !== 'string' || !filePath.trim()) return null
+      const baseDir = resolveSessionBaseDir(sessionId)
+      const resolved = resolveLocalPath(filePath, baseDir)
+      if (!resolved) return null
+      return buildAttachmentFromPath(resolved.absPath, baseDir)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.COMPOSER_SAVE_CLIPBOARD_IMAGE,
+    async (
+      _event,
+      sessionId: string | null,
+      base64: string,
+      mimeType: string
+    ): Promise<ComposerAttachment> => {
+      if (typeof base64 !== 'string' || !base64.trim()) {
+        throw new Error('Missing image payload.')
+      }
+      const extMap: Record<string, string> = {
+        'image/png': 'png',
+        'image/jpeg': 'jpg',
+        'image/jpg': 'jpg',
+        'image/gif': 'gif',
+        'image/webp': 'webp'
+      }
+      const normalizedMime = (mimeType || 'image/png').toLowerCase().split(';')[0].trim()
+      const ext = extMap[normalizedMime] ?? 'png'
+      const safeSession = (sessionId ?? 'global').replace(/[^a-zA-Z0-9_-]/g, '_')
+      const dir = join(app.getPath('userData'), 'city-of-the-monkeys-data', 'attachments', safeSession)
+      mkdirSync(dir, { recursive: true })
+      const id = `att-${randomUUID().slice(0, 8)}`
+      const name = `pasted-image-${Date.now()}.${ext}`
+      const absPath = join(dir, name)
+      const buffer = Buffer.from(base64, 'base64')
+      writeFileSync(absPath, buffer)
+      return {
+        id,
+        name,
+        absPath,
+        isImage: true,
+        mimeType: normalizedMime,
+        size: buffer.byteLength,
+        previewDataUrl: `data:${normalizedMime};base64,${base64}`
+      }
+    }
+  )
 
   ipcMain.handle(
     IPC_CHANNELS.GIT_COMMIT_ALL,

@@ -86,6 +86,24 @@ export type OpenFileLinkResult = {
   revealed: boolean
 }
 
+export type ComposerAttachment = {
+  id: string
+  name: string
+  absPath: string
+  relativePath?: string
+  isImage: boolean
+  mimeType?: string
+  size?: number
+  previewDataUrl?: string
+}
+
+export type QueuedMessage = {
+  id: string
+  text: string
+  attachments: ComposerAttachment[]
+  createdAt: number
+}
+
 export type PermissionOptionKind = 'allow_once' | 'allow_session' | 'deny'
 
 export type PermissionOption = {
