@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Search,
   Server,
+  GitPullRequest,
   Settings,
   Sun,
   Trash2,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react'
 import type { HarnessId } from '@shared/types'
 import { getProjectAccentColor } from '@/lib/themes'
+import { pendingReviews } from '../workflow/ReviewsView'
 import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/cn'
 import { BrandMark } from '@/components/brand/BrandMark'
@@ -36,6 +38,8 @@ const HARNESS_SHORT_LABEL: Record<HarnessId, string> = {
 }
 
 export function Sidebar(): React.JSX.Element {
+  const openReviews = useAppStore(s => s.openReviews)
+  const reviewProjectId = useAppStore(s => s.reviewProjectId)
   const projects = useAppStore((s) => s.projects)
   const sessions = useAppStore((s) => s.sessions)
   const workflows = useAppStore((s) => s.workflows)
@@ -182,7 +186,8 @@ export function Sidebar(): React.JSX.Element {
         ) : (
           <div className="space-y-1.5">
             {projects.map((project) => {
-              const projectWorkflows = workflows.filter((w) => w.projectId === project.id)
+              const projectWorkflows = workflows.filter((w) => w.projectId === project.id && !w.review)
+              const pending = pendingReviews(project, workflows).length
               const projectSessions = sessions.filter(
                 (s) => s.projectId === project.id && !s.workflowId
               )
@@ -287,6 +292,15 @@ export function Sidebar(): React.JSX.Element {
                   {/* Workflows & Sessions under project */}
                   {!isCollapsed && (
                     <div className="mt-0.5 space-y-0.5 pl-4">
+                      {project.isGitRepo && (
+                        <button onClick={() => openReviews(project.id)}
+                          className={cn('flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-sidebar-accent',
+                            activeView === 'reviews' && reviewProjectId === project.id && 'bg-sidebar-accent text-foreground')}>
+                          <GitPullRequest className="size-3" /> Review requests
+                          {pending > 0 && <span className="ml-auto font-medium text-primary">{pending}</span>}
+                          {project.reviewError && <span title={project.reviewError} className="text-destructive">!</span>}
+                        </button>
+                      )}
                       {/* Workflows */}
                       {projectWorkflows.map((wf) => {
                         const isActive = wf.id === activeWorkflowId

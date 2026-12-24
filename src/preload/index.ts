@@ -26,6 +26,9 @@ import type {
 } from '../shared/types'
 
 export type ElectronApi = {
+  saveReviewSettings: (id: string, settings: import('../shared/reviews').ReviewSettings) => Promise<void>
+  checkReviews: (id: string) => Promise<void>
+  startReview: (id: string, reference: string) => Promise<string | null>
   getSnapshot: () => Promise<AppSnapshot>
   setNativeTheme: (mode: 'system' | 'light' | 'dark') => Promise<void>
   refreshHarnesses: () => Promise<HarnessStatus[]>
@@ -109,6 +112,9 @@ export type ElectronApi = {
 }
 
 const api: ElectronApi = {
+  saveReviewSettings: (id, settings) => ipcRenderer.invoke(IPC_CHANNELS.REVIEW_SAVE, id, settings),
+  checkReviews: (id) => ipcRenderer.invoke(IPC_CHANNELS.REVIEW_CHECK, id),
+  startReview: (id, reference) => ipcRenderer.invoke(IPC_CHANNELS.REVIEW_START, id, reference),
   getSnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_SNAPSHOT),
   setNativeTheme: (mode) => ipcRenderer.invoke(IPC_CHANNELS.APP_SET_NATIVE_THEME, mode),
   refreshHarnesses: () => ipcRenderer.invoke(IPC_CHANNELS.HARNESS_REFRESH),

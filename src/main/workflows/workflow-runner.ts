@@ -54,6 +54,13 @@ export function buildStageHandoffPrompt(
 ): string {
   const stage = workflow.stages[stageIndex]
   const sections: string[] = []
+  if (workflow.review) {
+    sections.push(workflow.goal, `Stage ${stageIndex + 1} · ${stage.name}`, stage.instruction)
+    for (const prior of workflow.stages.slice(0, stageIndex)) {
+      if (prior.outputSummary) sections.push(prior.name, prior.outputSummary.slice(0, MAX_STAGE_OUTPUT_CHARS))
+    }
+    return sections.filter(Boolean).join('\n\n')
+  }
 
   sections.push(
     `Você está executando a **Etapa ${stageIndex + 1} de ${workflow.stages.length}: ${stage.name}** de um workflow multi-agente.`
@@ -119,7 +126,25 @@ export class WorkflowRunner {
     this.store.deleteWorkflowTemplate(templateId)
   }
 
-  async createWorkflow(input: CreateWorkflowInput): Promise<WorkflowRun> {
+  markReviewOutdated(id: string): void {
+    const workflow = this.store.getWorkflow(id)
+    if (workflow?.review && !workflow.reviewOutdated) {
+      const updated = this.store.upsertWorkflow({ ...workflow, reviewOutdated: true })
+      this.emitEvent({ type: 'workflow.updated', workflow: updated })
+    }
+  }
+
+  linkPullRequest(id: string, pullRequestUrl: string): void {
+    const workflow = this.store.getWorkflow(id)
+    if (!workflow) return
+    const updated = this.store.upsertWorkflow({ ...workflow, pullRequestUrl })
+    this.emitEvent({ type: 'workflow.updated', workflow: updated })
+  }
+
+  async createWorkflow(
+    input: CreateWorkflowInput,
+    checkout?: { path: string; review: import('../../shared/reviews').ReviewRound }
+  ): Promise<WorkflowRun> {
     const project = this.store.getProject(input.projectId)
     if (!project) {
       throw new Error(`Project not found: ${input.projectId}`)
@@ -135,7 +160,7 @@ export class WorkflowRunner {
       input.title?.trim() ||
       goal.replace(/\s+/g, ' ').slice(0, 52) + (goal.length > 52 ? '…' : '')
 
-    let worktreePath: string | undefined
+    let worktreePath = checkout?.path
     let worktreeBranch: string | undefined
     if (input.useWorktree && project.isGitRepo) {
       const preferredBranch = input.worktreeBranch?.trim() || `wf/${title}`
@@ -151,7 +176,7 @@ export class WorkflowRunner {
     const stages: WorkflowStageRun[] = input.stages.map((draft, index) => {
       const agent = draft.agentId ? this.store.getAgent(draft.agentId) : undefined
       const effectiveHarness = agent?.harnessId ?? draft.harnessId
-      const effectivePermission = agent?.permissionMode ?? draft.permissionMode
+      const effectivePermission = checkout ? 'ask' : agent?.permissionMode ?? draft.permissionMode
       const effectiveModel = draft.model ?? agent?.model
 
       const session = this.sessionManager.createSession(
@@ -182,6 +207,7 @@ export class WorkflowRunner {
       projectId: input.projectId,
       title,
       goal,
+      review: checkout?.review,
       templateId: input.templateId,
       worktreePath,
       worktreeBranch,
@@ -218,7 +244,7 @@ export class WorkflowRunner {
     // Sync latest output from prior stages in case user conversed with them directly
     this.syncStageOutputsFromMessages(workflow, stageIndex)
 
-    const gitContext = stage.includeGitDiff ? await captureGitContext(targetDir) : undefined
+    const gitContext = stage.includeGitDiff && !workflow.review ? await captureGitContext(targetDir) : undefined
     const prompt = buildStageHandoffPrompt(workflow, stageIndex, gitContext)
 
     const runningStages = workflow.stages.map((s, idx) =>
@@ -252,7 +278,7 @@ export class WorkflowRunner {
         return
       }
 
-      const repoChanges = await getRepoChanges(targetDir).catch(() => null)
+      const repoChanges = await getRepoChanges(targetDir, workflow.review).catch(() => null)
       const diffSummary =
         repoChanges && repoChanges.isGitRepo
           ? {
@@ -385,9 +411,19 @@ export class WorkflowRunner {
   async deleteWorkflow(workflowId: string): Promise<void> {
     const wf = this.store.getWorkflow(workflowId)
     const project = wf ? this.store.getProject(wf.projectId) : undefined
+    if (wf?.review && wf.worktreePath && project) {
+      if (wf.stages.some(stage => this.store.getSession(stage.sessionId)?.isRunning)) {
+        throw new Error('Stop the review before deleting it.')
+      }
+      const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: wf.worktreePath })
+      if (stdout.trim() !== wf.review.head) {
+        throw new Error(`The checkout changed. Preserve local commits before removing ${wf.worktreePath}.`)
+      }
+      await execFileAsync('git', ['worktree', 'remove', wf.worktreePath], { cwd: project.path })
+    }
     const sessionIds = this.store.removeWorkflow(workflowId)
     await this.sessionManager.disposeProjectSessions(sessionIds)
-    if (wf?.worktreePath && project) {
+    if (!wf?.review && wf?.worktreePath && project) {
       await removeWorkflowWorktree(project.path, wf.worktreePath)
     }
     this.emitEvent({ type: 'workflow.deleted', workflowId })

@@ -52,7 +52,33 @@ async function hasHeadCommit(repoPath: string): Promise<boolean> {
   }
 }
 
-export async function getRepoChanges(repoPath: string): Promise<GitRepoChanges> {
+type Comparison = { base: string; head: string }
+
+export async function getRepoChanges(repoPath: string, comparison?: Comparison): Promise<GitRepoChanges> {
+  if (comparison) {
+    const range = `${comparison.base}...${comparison.head}`
+    const options = { cwd: repoPath, timeout: 10000, maxBuffer: 4 * 1024 * 1024 }
+    const [names, stats] = await Promise.all(
+      ['--name-status', '--numstat'].map(flag =>
+        execFileAsync('git', ['diff', '--no-renames', '-z', flag, range], options)
+      )
+    )
+    const entries = names.stdout.split('\0')
+    const counts = stats.stdout.split('\0')
+    const files: GitFileChange[] = []
+    for (let i = 0; i + 1 < entries.length; i += 2) {
+      const [added, deleted] = counts[i / 2].split('\t')
+      files.push({
+        path: entries[i + 1], status: mapPorcelainStatus(entries[i]),
+        additions: Number(added) || 0, deletions: Number(deleted) || 0
+      })
+    }
+    return {
+      isGitRepo: true, branch: comparison.head.slice(0, 8), files,
+      totalAdditions: files.reduce((sum, file) => sum + file.additions, 0),
+      totalDeletions: files.reduce((sum, file) => sum + file.deletions, 0)
+    }
+  }
   const meta = await inspectGitMetadata(repoPath)
   if (!meta.isGitRepo) {
     return { isGitRepo: false, files: [], totalAdditions: 0, totalDeletions: 0 }
@@ -131,9 +157,17 @@ export async function getRepoChanges(repoPath: string): Promise<GitRepoChanges> 
 export async function getFileDiff(
   repoPath: string,
   filePath: string,
-  untracked = false
+  untracked = false,
+  comparison?: Comparison
 ): Promise<string> {
   const abs = assertInsideRepo(repoPath, filePath)
+  if (comparison) {
+    const { stdout } = await execFileAsync('git', [
+      '--literal-pathspecs', 'diff', '--no-renames', '--no-ext-diff', '--no-textconv',
+      `${comparison.base}...${comparison.head}`, '--', filePath
+    ], { cwd: repoPath, timeout: 10000, maxBuffer: 4 * 1024 * 1024 })
+    return stdout
+  }
 
   if (untracked) {
     if (!existsSync(abs)) return ''

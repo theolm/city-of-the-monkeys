@@ -48,6 +48,7 @@ function StageStatusIcon({ status }: { status: WorkflowStageStatus }): React.JSX
 }
 
 export function WorkflowView(): React.JSX.Element | null {
+  const openReviews = useAppStore(s => s.openReviews)
   const workflows = useAppStore((s) => s.workflows)
   const projects = useAppStore((s) => s.projects)
   const sessions = useAppStore((s) => s.sessions)
@@ -103,6 +104,20 @@ export function WorkflowView(): React.JSX.Element | null {
       setActionNotice(res.url ? `PR criado: ${res.url}` : 'Pull Request criado no GitHub')
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setActionBusy(null)
+    }
+  }
+
+  const reviewCreatedPr = async (): Promise<void> => {
+    if (!workflow.pullRequestUrl) return
+    setActionBusy('pr')
+    setActionError(null)
+    try {
+      const id = await window.api.startReview(workflow.projectId, workflow.pullRequestUrl)
+      if (id) await useAppStore.getState().selectWorkflow(id)
+    } catch (error) {
+      setActionError(String(error))
     } finally {
       setActionBusy(null)
     }
@@ -172,6 +187,15 @@ export function WorkflowView(): React.JSX.Element | null {
         </div>
 
         <div className="app-no-drag flex shrink-0 items-center gap-1.5">
+          {workflow.review && (
+            <button className="text-xs text-primary" onClick={() => openReviews(workflow.projectId)}>Review history</button>
+          )}
+          {workflow.pullRequestUrl && (
+            <a className="text-xs text-primary" href={workflow.pullRequestUrl} target="_blank" rel="noreferrer">Open PR</a>
+          )}
+          {workflow.pullRequestUrl && (
+            <button disabled={actionBusy !== null} className="text-xs text-primary" onClick={() => void reviewCreatedPr()}>Review PR</button>
+          )}
           {workflow.worktreeBranch && (
             <>
               <button
@@ -238,7 +262,12 @@ export function WorkflowView(): React.JSX.Element | null {
             {workflow.title}
           </h1>
           <div className="flex flex-wrap items-center gap-1.5">
-            {workflow.worktreeBranch ? (
+            {workflow.review ? (
+              <span className="font-mono text-2xs text-muted-foreground" title={workflow.worktreePath}>
+                {workflow.review.base.slice(0, 8)}…{workflow.review.head.slice(0, 8)}
+                {workflow.reviewOutdated && ' · Outdated'}
+              </span>
+            ) : workflow.worktreeBranch ? (
               <span
                 title={`Isolated worktree: ${workflow.worktreePath}`}
                 className="inline-flex items-center gap-1 rounded-md border border-status-success/35 bg-status-success/10 px-2 py-0.5 font-mono text-3xs text-status-success"

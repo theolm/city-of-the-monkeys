@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   Menu,
   nativeImage,
   nativeTheme,
@@ -15,6 +16,7 @@ import type { SessionStreamEvent } from '../shared/types'
 import { LocalStore } from './storage/store'
 import { ProjectService } from './projects/project-service'
 import { SessionManager } from './harnesses/session-manager'
+import { ReviewService } from './projects/review-service'
 import { WorkflowRunner } from './workflows/workflow-runner'
 import { registerIpcHandlers } from './ipc-handlers'
 
@@ -208,7 +210,17 @@ app.whenReady().then(() => {
 
   sessionManager = new SessionManager(store, emitEvent)
   const workflowRunner = new WorkflowRunner(store, sessionManager, emitEvent)
-  registerIpcHandlers(() => mainWindow, store, projectService, sessionManager, workflowRunner)
+  const reviews = new ReviewService(store, workflowRunner, emitEvent, async (script, url) => {
+    const result = await dialog.showMessageBox({
+      type: 'warning', message: 'Run the setup script in this PR checkout?',
+      detail: `${url}\n\n${script}`, buttons: ['Cancel', 'Run script'], cancelId: 0, defaultId: 0
+    })
+    return result.response === 1
+  })
+  registerIpcHandlers(() => mainWindow, store, projectService, sessionManager, workflowRunner, reviews)
+  reviews.poll()
+  const timer = setInterval(() => reviews.poll(), 120_000)
+  app.once('before-quit', () => clearInterval(timer))
 
   mainWindow = createWindow(appIconPath)
 

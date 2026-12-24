@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from './store/app-store'
+import { ReviewsView } from './components/workflow/ReviewsView'
 import { Sidebar } from './components/sidebar/Sidebar'
 import { ChatView } from './components/chat/ChatView'
 import { WorkflowView } from './components/workflow/WorkflowView'
@@ -16,6 +17,7 @@ export function App(): React.JSX.Element {
   const init = useAppStore((s) => s.init)
   const applyStreamEvent = useAppStore((s) => s.applyStreamEvent)
   const syncSystemTheme = useAppStore((s) => s.syncSystemTheme)
+  const reviewProject = useAppStore(s => s.projects.find(p => p.id === s.reviewProjectId))
   const activeView = useAppStore((s) => s.activeView)
   const activeWorkflowId = useAppStore((s) => s.activeWorkflowId)
   const activeSessionId = useAppStore((s) => s.activeSessionId)
@@ -46,6 +48,7 @@ export function App(): React.JSX.Element {
       : null
 
   const renderMain = (): React.JSX.Element => {
+    if (activeView === 'reviews' && reviewProject) return <ReviewsView key={reviewProject.id} project={reviewProject} />
     if (activeView === 'agents') return <AgentsView />
     if (activeView === 'mcps') return <McpServersView />
     if (activeView === 'templates') return <TemplatesView />
