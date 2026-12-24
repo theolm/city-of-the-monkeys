@@ -7,9 +7,10 @@ import {
   PanelLeft,
   RefreshCw,
   Sun,
-  Terminal
+  Terminal,
+  Type
 } from 'lucide-react'
-import { COLOR_SCHEMES, type ThemeMode } from '@/lib/themes'
+import { COLOR_SCHEMES, type ChatFontSize, type ThemeMode } from '@/lib/themes'
 import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/cn'
 
@@ -24,15 +25,28 @@ const APPEARANCE_OPTIONS: Array<{
   { mode: 'dark', label: 'Dark', description: 'Layered low-glare dark', icon: Moon }
 ]
 
+const FONT_SIZE_OPTIONS: Array<{
+  id: ChatFontSize
+  label: string
+  description: string
+  sample: string
+}> = [
+  { id: 'compact', label: 'Compact', description: '12.5px · denser reading', sample: 'Aa' },
+  { id: 'default', label: 'Default', description: '13.5px · balanced editorial', sample: 'Aa' },
+  { id: 'comfortable', label: 'Comfortable', description: '15px · relaxed legibility', sample: 'Aa' }
+]
+
 export function SettingsView(): React.JSX.Element {
   const theme = useAppStore((s) => s.theme)
   const themeMode = useAppStore((s) => s.themeMode)
   const colorScheme = useAppStore((s) => s.colorScheme)
+  const chatFontSize = useAppStore((s) => s.chatFontSize)
   const harnesses = useAppStore((s) => s.harnesses)
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
 
   const setThemeMode = useAppStore((s) => s.setThemeMode)
   const setColorScheme = useAppStore((s) => s.setColorScheme)
+  const setChatFontSize = useAppStore((s) => s.setChatFontSize)
   const refreshHarnesses = useAppStore((s) => s.refreshHarnesses)
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)
 
@@ -243,6 +257,56 @@ export function SettingsView(): React.JSX.Element {
                         {scheme.description}
                       </p>
                     </div>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* Chat Typography */}
+          <section className="space-y-3 border-t border-border pt-7">
+            <div>
+              <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                <Type className="size-4 text-primary" />
+                Chat Font Size
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Adjust prose readability inside chat transcripts and workflow stages.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {FONT_SIZE_OPTIONS.map((opt) => {
+                const active = chatFontSize === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setChatFontSize(opt.id)}
+                    className={cn(
+                      'flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all',
+                      active
+                        ? 'border-primary bg-primary-soft/60 ring-1 ring-primary'
+                        : 'border-border bg-card/60 hover:bg-accent/70'
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between">
+                      <span
+                        className={cn(
+                          'font-semibold text-foreground',
+                          opt.id === 'compact'
+                            ? 'text-xs'
+                            : opt.id === 'comfortable'
+                              ? 'text-base'
+                              : 'text-sm'
+                        )}
+                      >
+                        {opt.sample}
+                      </span>
+                      {active && <Check className="size-3.5 text-primary" />}
+                    </div>
+                    <div className="text-xs font-semibold text-foreground">{opt.label}</div>
+                    <div className="text-2xs text-muted-foreground">{opt.description}</div>
                   </button>
                 )
               })}

@@ -23,8 +23,15 @@ import {
   insertMention,
   type ActiveMention
 } from '@/lib/composer/composer-helpers'
+import {
+  buildSlashCommandList,
+  filterSlashCommands,
+  findActiveSlashCommand,
+  type SlashCommandItem
+} from '@/lib/composer/slash-commands'
 import { AttachmentStrip } from './composer/AttachmentStrip'
 import { MentionPopover } from './composer/MentionPopover'
+import { SlashCommandPopover } from './composer/SlashCommandPopover'
 import { QueuedMessagesTray } from './composer/QueuedMessagesTray'
 import { attachmentsFromDataTransfer } from './composer/drop-utils'
 
@@ -55,6 +62,8 @@ export function ChatComposer({
   onChangeModel
 }: ChatComposerProps): React.JSX.Element {
   const harnesses = useAppStore((s) => s.harnesses)
+  const skills = useAppStore((s) => s.skills)
+  const toggleChangesPanel = useAppStore((s) => s.toggleChangesPanel)
   const draftState = useAppStore((s) => s.draftsBySession[sessionId])
   const queuedItems = useAppStore((s) => s.queueBySession[sessionId]) ?? EMPTY_QUEUE
   const setDraftText = useAppStore((s) => s.setDraftText)
@@ -78,6 +87,8 @@ export function ChatComposer({
   const [filesLoadedForSession, setFilesLoadedForSession] = useState<string | null>(null)
   const [activeMention, setActiveMention] = useState<ActiveMention | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
+  const [activeSlashQuery, setActiveSlashQuery] = useState<string | null>(null)
+  const [slashIndex, setSlashIndex] = useState(0)
 
   const resizeTextarea = useCallback(() => {
     const el = textareaRef.current
@@ -109,10 +120,12 @@ export function ChatComposer({
     })
   }, [composerDraftInjection, resizeTextarea, sessionId, setDraftText])
 
-  // Reset mention state when switching sessions
+  // Reset mention & slash state when switching sessions
   useEffect(() => {
     setActiveMention(null)
     setMentionIndex(0)
+    setActiveSlashQuery(null)
+    setSlashIndex(0)
   }, [sessionId])
 
   const ensureWorkspaceFiles = useCallback(() => {
@@ -140,6 +153,16 @@ export function ChatComposer({
   useEffect(() => {
     setMentionIndex(0)
   }, [activeMention?.query])
+
+  const allSlashItems = useMemo(() => buildSlashCommandList(skills), [skills])
+  const slashMatches = useMemo(
+    () => (activeSlashQuery !== null ? filterSlashCommands(allSlashItems, activeSlashQuery) : []),
+    [activeSlashQuery, allSlashItems]
+  )
+
+  useEffect(() => {
+    setSlashIndex(0)
+  }, [activeSlashQuery])
 
   const mentionedFiles = useMemo(() => extractFileMentions(draft), [draft])
 
@@ -186,7 +209,33 @@ export function ChatComposer({
     })
   }
 
+  const selectSlashItem = (item: SlashCommandItem): void => {
+    setActiveSlashQuery(null)
+    if (item.kind === 'command') {
+      clearDraft(sessionId)
+      if (item.name === 'diff') toggleChangesPanel()
+      else if (item.name === 'auto') onTogglePermissionMode('auto')
+      else if (item.name === 'ask') onTogglePermissionMode('ask')
+      return
+    }
+    const skillText = `Use the \`${item.name}\` skill${item.skill?.filePath ? ` (${item.skill.filePath})` : ''}: `
+    setDraftText(sessionId, skillText)
+    requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (!el) return
+      resizeTextarea()
+      el.focus()
+      el.setSelectionRange(skillText.length, skillText.length)
+    })
+  }
+
   const updateMentionFromCursor = (value: string, cursor: number): void => {
+    const slash = findActiveSlashCommand(value, cursor)
+    setActiveSlashQuery(slash)
+    if (slash !== null) {
+      setActiveMention(null)
+      return
+    }
     const found = findActiveMention(value, cursor)
     setActiveMention(found)
     if (found) {
@@ -202,6 +251,33 @@ export function ChatComposer({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (activeSlashQuery !== null) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        if (slashMatches.length > 0) {
+          setSlashIndex((i) => (i + 1) % slashMatches.length)
+        }
+        return
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        if (slashMatches.length > 0) {
+          setSlashIndex((i) => (i - 1 + slashMatches.length) % slashMatches.length)
+        }
+        return
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && slashMatches.length > 0) {
+        e.preventDefault()
+        selectSlashItem(slashMatches[slashIndex] ?? slashMatches[0])
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setActiveSlashQuery(null)
+        return
+      }
+    }
+
     if (activeMention) {
       if (e.key === 'ArrowDown') {
         e.preventDefault()
@@ -275,6 +351,15 @@ export function ChatComposer({
           onSendNow={(id) => void sendQueuedMessageNow(sessionId, id)}
           onRemove={(id) => removeQueuedMessage(sessionId, id)}
         />
+
+        {activeSlashQuery !== null && (
+          <SlashCommandPopover
+            items={slashMatches}
+            activeIndex={slashIndex}
+            onSelect={selectSlashItem}
+            onHover={setSlashIndex}
+          />
+        )}
 
         {activeMention && (
           <MentionPopover
