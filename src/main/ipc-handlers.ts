@@ -1,5 +1,14 @@
-import { dialog, ipcMain, nativeTheme, shell, type BrowserWindow } from 'electron'
-import { writeFileSync } from 'node:fs'
+import {
+  clipboard,
+  dialog,
+  ipcMain,
+  nativeImage,
+  nativeTheme,
+  net,
+  shell,
+  type BrowserWindow
+} from 'electron'
+import { statSync, writeFileSync, type Stats } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import type {
@@ -21,6 +30,16 @@ import { resolveShellEnv } from './harnesses/cli-discovery'
 import type { SessionManager } from './harnesses/session-manager'
 import type { WorkflowRunner } from './workflows/workflow-runner'
 import { renderWorkflowMarkdown } from './workflows/workflow-export'
+import {
+  describeFileLink,
+  fetchRemoteImageAsDataUrl,
+  isSafeToOpen,
+  peekFileLink,
+  readLocalImageAsDataUrl,
+  resolveLocalPath
+} from './media/local-file-service'
+import { isRemoteUrl } from '../shared/file-links'
+import type { LoadedChatImage, OpenFileLinkResult } from '../shared/types'
 
 export function registerIpcHandlers(
   getWindow: () => BrowserWindow | null,
@@ -316,6 +335,83 @@ export function registerIpcHandlers(
       await revertFile(dir, filePath, Boolean(untracked))
     }
   )
+
+  /** Working directory used to resolve relative file links rendered in a session transcript. */
+  const resolveSessionBaseDir = (sessionId?: string | null): string | undefined => {
+    if (!sessionId) return undefined
+    const session = sessionManager.listSessions().find((s) => s.id === sessionId)
+    if (!session) return undefined
+    if (session.workingDir) return session.workingDir
+    return projectService.listProjects().find((p) => p.id === session.projectId)?.path
+  }
+
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_RESOLVE_LINK,
+    async (_event, sessionId: string | null, href: string) => {
+      if (typeof href !== 'string') return null
+      return describeFileLink(href, resolveSessionBaseDir(sessionId))
+    }
+  )
+
+  ipcMain.handle(IPC_CHANNELS.FILE_PEEK_LINK, async (_event, sessionId: string | null, href: string) => {
+    if (typeof href !== 'string') return null
+    return peekFileLink(href, resolveSessionBaseDir(sessionId))
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_OPEN_LINK,
+    async (_event, sessionId: string | null, href: string): Promise<OpenFileLinkResult> => {
+      const resolved = typeof href === 'string' ? resolveLocalPath(href, resolveSessionBaseDir(sessionId)) : null
+      if (!resolved) throw new Error('Not a local file link.')
+      let stat: Stats
+      try {
+        stat = statSync(resolved.absPath)
+      } catch {
+        throw new Error(`File not found: ${resolved.absPath}`)
+      }
+      if (!isSafeToOpen(resolved.absPath, stat.isDirectory(), stat.mode)) {
+        shell.showItemInFolder(resolved.absPath)
+        return { revealed: true }
+      }
+      const error = await shell.openPath(resolved.absPath)
+      if (error) throw new Error(error)
+      return { revealed: false }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_REVEAL_LINK,
+    async (_event, sessionId: string | null, href: string) => {
+      const resolved = typeof href === 'string' ? resolveLocalPath(href, resolveSessionBaseDir(sessionId)) : null
+      if (!resolved) throw new Error('Not a local file link.')
+      shell.showItemInFolder(resolved.absPath)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.MEDIA_LOAD_IMAGE,
+    async (_event, sessionId: string | null, src: string): Promise<LoadedChatImage> => {
+      if (typeof src !== 'string' || !src.trim()) throw new Error('Missing image source.')
+      if (isRemoteUrl(src)) {
+        return { dataUrl: await fetchRemoteImageAsDataUrl(src.trim(), (url, init) => net.fetch(url, init)) }
+      }
+      const resolved = resolveLocalPath(src, resolveSessionBaseDir(sessionId))
+      if (!resolved) throw new Error(`Unsupported image source: ${src}`)
+      return {
+        dataUrl: await readLocalImageAsDataUrl(resolved.absPath),
+        absPath: resolved.absPath
+      }
+    }
+  )
+
+  ipcMain.handle(IPC_CHANNELS.MEDIA_COPY_IMAGE, (_event, dataUrl: string) => {
+    if (typeof dataUrl !== 'string' || !/^data:image\/(png|jpe?g);base64,/i.test(dataUrl)) {
+      throw new Error('Only PNG or JPEG data URLs can be copied.')
+    }
+    const image = nativeImage.createFromDataURL(dataUrl)
+    if (image.isEmpty()) throw new Error('Could not decode image.')
+    clipboard.writeImage(image)
+  })
 
   ipcMain.handle(
     IPC_CHANNELS.GIT_COMMIT_ALL,

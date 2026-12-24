@@ -52,6 +52,40 @@ export type ChatMessage = {
   streaming?: boolean
 }
 
+/** A Markdown file link (`file://`, absolute, or session-relative path) resolved on disk. */
+export type ResolvedFileLink = {
+  absPath: string
+  /** Path relative to the session working directory when the file lives inside it. */
+  relativePath?: string
+  exists: boolean
+  isDirectory: boolean
+  isImage: boolean
+  size?: number
+  lineStart?: number
+  lineEnd?: number
+}
+
+export type FilePeekKind = 'image' | 'text' | 'directory' | 'binary' | 'missing'
+
+export type FilePeek = ResolvedFileLink & {
+  kind: FilePeekKind
+  imageDataUrl?: string
+  lines?: { number: number; text: string }[]
+  entries?: string[]
+  truncated?: boolean
+}
+
+export type LoadedChatImage = {
+  dataUrl: string
+  /** Absolute local path when the image came from disk. */
+  absPath?: string
+}
+
+export type OpenFileLinkResult = {
+  /** True when the file was revealed in Finder instead of opened (e.g. executables). */
+  revealed: boolean
+}
+
 export type PermissionOptionKind = 'allow_once' | 'allow_session' | 'deny'
 
 export type PermissionOption = {

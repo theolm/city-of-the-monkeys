@@ -30,7 +30,14 @@ export function ChatComposer({
     if (!composerDraftInjection || composerDraftInjection.id === lastInjectedId.current) return
     lastInjectedId.current = composerDraftInjection.id
     setDraft((prev) => (prev ? `${prev}\n${composerDraftInjection.text}` : composerDraftInjection.text))
-    textareaRef.current?.focus()
+    requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (!el) return
+      el.style.height = 'auto'
+      el.style.height = `${Math.min(el.scrollHeight, 180)}px`
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    })
   }, [composerDraftInjection])
 
   const canSend = draft.trim().length > 0 && !isRunning && Boolean(harness?.installed)

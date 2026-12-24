@@ -10,6 +10,7 @@ import { AgentsView } from './components/agents/AgentsView'
 import { McpServersView } from './components/mcp/McpServersView'
 import { TemplatesView } from './components/workflow/TemplatesView'
 import { SettingsView } from './components/settings/SettingsView'
+import { ImageLightbox } from './components/chat/markdown/ImageLightbox'
 
 export function App(): React.JSX.Element {
   const init = useAppStore((s) => s.init)
@@ -67,6 +68,7 @@ export function App(): React.JSX.Element {
       </div>
       <NewWorkflowModal />
       <CommandPalette />
+      <ImageLightbox />
     </div>
   )
 }

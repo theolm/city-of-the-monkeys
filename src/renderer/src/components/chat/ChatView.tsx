@@ -215,9 +215,12 @@ export function ChatView(): React.JSX.Element {
 
       {/* Transcript */}
       <MessageList
+        sessionId={activeSession.id}
         messages={messages}
         pendingPermissions={pendingPermissions}
+        isRunning={activeSession.isRunning}
         onRespondPermission={(reqId, optId) => void respondPermission(reqId, optId)}
+        onRetry={(prompt) => void sendMessage(activeSession.id, prompt)}
       />
 
       {/* Composer */}

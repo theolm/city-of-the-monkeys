@@ -35,5 +35,11 @@ export const IPC_CHANNELS = {
   GIT_GET_FILE_DIFF: 'git:get-file-diff',
   GIT_REVERT_FILE: 'git:revert-file',
   GIT_COMMIT_ALL: 'git:commit-all',
+  FILE_RESOLVE_LINK: 'file:resolve-link',
+  FILE_PEEK_LINK: 'file:peek-link',
+  FILE_OPEN_LINK: 'file:open-link',
+  FILE_REVEAL_LINK: 'file:reveal-link',
+  MEDIA_LOAD_IMAGE: 'media:load-image',
+  MEDIA_COPY_IMAGE: 'media:copy-image',
   SESSION_EVENT: 'session:event'
 } as const

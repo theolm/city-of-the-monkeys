@@ -120,8 +120,20 @@ function createWindow(iconPath?: string): BrowserWindow {
   })
 
   win.webContents.setWindowOpenHandler((details) => {
-    void shell.openExternal(details.url)
+    if (/^(https?:\/\/|mailto:)/i.test(details.url)) {
+      void shell.openExternal(details.url)
+    }
     return { action: 'deny' }
+  })
+
+  // Never let rendered chat content navigate the app window away from the renderer bundle.
+  win.webContents.on('will-navigate', (event, url) => {
+    const stripHash = (value: string): string => value.split('#')[0]
+    if (stripHash(url) === stripHash(win.webContents.getURL())) return
+    event.preventDefault()
+    if (/^(https?:\/\/|mailto:)/i.test(url)) {
+      void shell.openExternal(url)
+    }
   })
 
   if (process.env.ELECTRON_RENDERER_URL) {

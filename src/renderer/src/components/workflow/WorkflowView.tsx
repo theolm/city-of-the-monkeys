@@ -423,9 +423,12 @@ export function WorkflowView(): React.JSX.Element | null {
 
       {/* Stage transcript */}
       <MessageList
+        sessionId={viewedStage.sessionId}
         messages={messages}
         pendingPermissions={pendingPermissions}
+        isRunning={Boolean(stageSession?.isRunning || viewedStage.status === 'running')}
         onRespondPermission={(reqId, optId) => void respondPermission(reqId, optId)}
+        onRetry={(prompt) => void sendMessage(viewedStage.sessionId, prompt)}
       />
 
       {/* Follow-up / intervention composer for this stage */}

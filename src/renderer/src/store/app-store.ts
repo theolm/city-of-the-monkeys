@@ -48,6 +48,7 @@ type AppState = {
   workflowModalProjectId: string | null
   changesPanelOpen: boolean
   changesRefreshToken: number
+  changesFocusFile: string | null
   composerDraftInjection: { id: number; text: string } | null
   messagesBySession: Record<string, ChatMessage[]>
   pendingPermissionsBySession: Record<string, PendingPermissionRequest[]>
@@ -89,6 +90,8 @@ type AppState = {
   deleteMcpServer: (serverId: string) => Promise<void>
   refreshSkills: (projectId?: string) => Promise<void>
   toggleChangesPanel: () => void
+  openChangesForFile: (filePath: string) => void
+  clearChangesFocusFile: () => void
   injectComposerDraft: (text: string) => void
 
   clearError: () => void
@@ -137,6 +140,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   workflowModalProjectId: null,
   changesPanelOpen: false,
   changesRefreshToken: 0,
+  changesFocusFile: null,
   composerDraftInjection: null,
   messagesBySession: {},
   pendingPermissionsBySession: {},
@@ -450,6 +454,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   toggleChangesPanel: () => set((state) => ({ changesPanelOpen: !state.changesPanelOpen })),
+
+  openChangesForFile: (filePath) =>
+    set((state) => ({
+      changesPanelOpen: true,
+      changesFocusFile: filePath,
+      changesRefreshToken: state.changesRefreshToken + 1
+    })),
+
+  clearChangesFocusFile: () => set({ changesFocusFile: null }),
 
   injectComposerDraft: (text) =>
     set({ composerDraftInjection: { id: Date.now(), text } }),

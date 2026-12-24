@@ -35,6 +35,8 @@ export function ChangesPanel({
   const toggleChangesPanel = useAppStore((s) => s.toggleChangesPanel)
   const injectComposerDraft = useAppStore((s) => s.injectComposerDraft)
   const refreshProjectGit = useAppStore((s) => s.refreshProjectGit)
+  const changesFocusFile = useAppStore((s) => s.changesFocusFile)
+  const clearChangesFocusFile = useAppStore((s) => s.clearChangesFocusFile)
 
   const [changes, setChanges] = useState<GitRepoChanges | null>(null)
   const [loading, setLoading] = useState(false)
@@ -52,16 +54,34 @@ export function ChangesPanel({
     try {
       const next = await window.api.getGitChanges(projectId, workflowId)
       setChanges(next)
-      setSelectedFile((prev) => {
-        if (!prev) return next.files[0] ?? null
-        return next.files.find((f) => f.path === prev.path) ?? next.files[0] ?? null
-      })
+      const requested = useAppStore.getState().changesFocusFile
+      if (requested) {
+        const matched = next.files.find((f) => f.path === requested)
+        if (matched) {
+          setSelectedFile(matched)
+        }
+        clearChangesFocusFile()
+      } else {
+        setSelectedFile((prev) => {
+          if (!prev) return next.files[0] ?? null
+          return next.files.find((f) => f.path === prev.path) ?? next.files[0] ?? null
+        })
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setLoading(false)
     }
-  }, [projectId, workflowId])
+  }, [projectId, workflowId, clearChangesFocusFile])
+
+  useEffect(() => {
+    if (!changesFocusFile || !changes) return
+    const matched = changes.files.find((f) => f.path === changesFocusFile)
+    if (matched) {
+      setSelectedFile(matched)
+      clearChangesFocusFile()
+    }
+  }, [changesFocusFile, changes, clearChangesFocusFile])
 
   useEffect(() => {
     void loadChanges()
