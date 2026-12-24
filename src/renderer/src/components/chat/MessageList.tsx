@@ -1,17 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import { AlertCircle, ArrowDown, ChevronDown, ChevronRight, Loader2, Sparkles } from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowDown,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Loader2,
+  Quote,
+  RotateCcw,
+  Sparkles
+} from 'lucide-react'
 import type { ChatMessage, PendingPermissionRequest } from '@shared/types'
+import { useAppStore } from '@/store/app-store'
+import { quoteMarkdown } from '@/lib/markdown/quote'
 import { ToolCallRow } from './ToolCallRow'
 import { ApprovalCard } from './ApprovalCard'
+import { ChatMarkdown } from './markdown/ChatMarkdown'
+import { useCopyFeedback } from './markdown/CopyButton'
+import { SelectionQuotePopover } from './SelectionQuotePopover'
 
 const BOTTOM_THRESHOLD_PX = 48
 
 type MessageListProps = {
+  sessionId?: string | null
   messages: ChatMessage[]
   pendingPermissions: PendingPermissionRequest[]
+  isRunning?: boolean
   onRespondPermission: (requestId: string, optionId: string) => void
+  onRetry?: (prompt: string) => void
 }
 
 function ThinkingBlock({ text, streaming }: { text: string; streaming?: boolean }): React.JSX.Element {
@@ -24,7 +41,7 @@ function ThinkingBlock({ text, streaming }: { text: string; streaming?: boolean 
         className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-chat-foreground-faint transition-colors hover:bg-accent/30 hover:text-chat-foreground"
       >
         {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-        <span>{streaming ? 'Pensando...' : 'Raciocínio'}</span>
+        <span>{streaming ? 'Thinking...' : 'Reasoning'}</span>
       </button>
       {open && (
         <div className="mt-1 whitespace-pre-wrap border-l-2 border-border pl-3 text-xs text-chat-foreground-faint">
@@ -35,11 +52,82 @@ function ThinkingBlock({ text, streaming }: { text: string; streaming?: boolean 
   )
 }
 
+function MessageActionBar({
+  markdown,
+  align = 'left',
+  canRetry,
+  retryDisabled,
+  onQuote,
+  onRetry
+}: {
+  markdown: string
+  align?: 'left' | 'right'
+  canRetry?: boolean
+  retryDisabled?: boolean
+  onQuote: () => void
+  onRetry?: () => void
+}): React.JSX.Element {
+  const { copied, copy } = useCopyFeedback()
+  const btnClass =
+    'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-3xs font-medium text-chat-foreground-faint transition-colors hover:bg-accent hover:text-chat-foreground disabled:pointer-events-none disabled:opacity-40'
+
+  return (
+    <div
+      className={`mt-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 ${
+        align === 'right' ? 'justify-end' : 'justify-start'
+      }`}
+    >
+      {markdown.trim().length > 0 && (
+        <>
+          <button
+            type="button"
+            onClick={() => void copy(markdown)}
+            title={copied ? 'Copied' : 'Copy Markdown'}
+            className={btnClass}
+          >
+            {copied ? <Check className="size-3 text-status-success" /> : <Copy className="size-3" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+          <button type="button" onClick={onQuote} title="Quote in composer" className={btnClass}>
+            <Quote className="size-3" />
+            <span>Quote</span>
+          </button>
+        </>
+      )}
+      {canRetry && onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          disabled={retryDisabled}
+          title="Retry last prompt"
+          className={btnClass}
+        >
+          <RotateCcw className="size-3" />
+          <span>Retry</span>
+        </button>
+      )}
+    </div>
+  )
+}
+
+function findPreviousUserPrompt(messages: ChatMessage[], index: number): string | null {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'user' && messages[i].content.trim()) {
+      return messages[i].content
+    }
+  }
+  return null
+}
+
 export function MessageList({
+  sessionId,
   messages,
   pendingPermissions,
-  onRespondPermission
+  isRunning = false,
+  onRespondPermission,
+  onRetry
 }: MessageListProps): React.JSX.Element {
+  const injectComposerDraft = useAppStore((s) => s.injectComposerDraft)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const isPinnedRef = useRef(true)
   const lastScrollTopRef = useRef(0)
@@ -47,9 +135,17 @@ export function MessageList({
   const lastUserMessageIdRef = useRef<string | undefined>(undefined)
   const [showScrollButton, setShowScrollButton] = useState(false)
 
-  const currentSessionId = messages[0]?.sessionId
+  const currentSessionId = sessionId ?? messages[0]?.sessionId ?? null
   const lastMessage = messages[messages.length - 1]
   const isStreaming = Boolean(lastMessage?.streaming)
+
+  const handleQuoteText = useCallback(
+    (text: string): void => {
+      const formatted = quoteMarkdown(text)
+      if (formatted) injectComposerDraft(formatted)
+    },
+    [injectComposerDraft]
+  )
 
   const isNearBottom = (el: HTMLDivElement): boolean => {
     return el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_THRESHOLD_PX
@@ -102,8 +198,8 @@ export function MessageList({
     const el = scrollRef.current
     if (!el) return
 
-    const sessionChanged = currentSessionId !== lastSessionIdRef.current
-    lastSessionIdRef.current = currentSessionId
+    const sessionChanged = (currentSessionId ?? undefined) !== lastSessionIdRef.current
+    lastSessionIdRef.current = currentSessionId ?? undefined
 
     const latestUserMsg = [...messages].reverse().find((m) => m.role === 'user')
     const sentNewUserMsg =
@@ -136,10 +232,10 @@ export function MessageList({
           <Sparkles className="size-4 text-muted-foreground" />
         </div>
         <h2 className="text-sm font-medium text-chat-foreground-strong">
-          Pronto para conversar neste repositório
+          Ready to chat in this repository
         </h2>
         <p className="mt-1 max-w-sm text-xs text-chat-foreground-faint">
-          Envie uma mensagem abaixo. O harness escolhido rodará diretamente na pasta do projeto usando sua autenticação local.
+          Send a message below. The selected harness runs directly in the project directory using your local authentication.
         </p>
       </div>
     )
@@ -154,19 +250,26 @@ export function MessageList({
         className="scrollbar-sleek flex-1 overflow-y-auto px-6 py-5"
       >
         <div className="mx-auto max-w-[var(--chat-content-max-width)] space-y-5">
-          {messages.map((msg) => {
+          {messages.map((msg, index) => {
             if (msg.role === 'user') {
               return (
-                <div key={msg.id} className="flex justify-end">
+                <div key={msg.id} className="group flex flex-col items-end">
                   <div className="max-w-[85%] whitespace-pre-wrap rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-sm text-chat-foreground-strong">
                     {msg.content}
                   </div>
+                  <MessageActionBar
+                    markdown={msg.content}
+                    align="right"
+                    onQuote={() => handleQuoteText(msg.content)}
+                  />
                 </div>
               )
             }
 
+            const retryPrompt = msg.error && onRetry ? findPreviousUserPrompt(messages, index) : null
+
             return (
-              <div key={msg.id} className="space-y-2.5">
+              <div key={msg.id} className="group space-y-2.5" data-assistant-message="true">
                 {msg.thinking && msg.thinking.trim().length > 0 && (
                   <ThinkingBlock text={msg.thinking} streaming={msg.streaming && !msg.content} />
                 )}
@@ -180,23 +283,48 @@ export function MessageList({
                 )}
 
                 {msg.content && (
-                  <div className="chat-prose">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-                  </div>
+                  <ChatMarkdown
+                    content={msg.content}
+                    sessionId={currentSessionId}
+                    streaming={Boolean(msg.streaming)}
+                  />
                 )}
 
                 {msg.streaming && !msg.content && (!msg.toolCalls || msg.toolCalls.length === 0) && (
                   <div className="inline-flex items-center gap-2 text-xs text-chat-foreground-faint">
                     <Loader2 className="size-3.5 animate-spin text-agent-working" />
-                    <span>Aguardando resposta...</span>
+                    <span>Waiting for response...</span>
                   </div>
                 )}
 
                 {msg.error && (
-                  <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-                    <span className="whitespace-pre-wrap">{msg.error}</span>
+                  <div className="flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                      <span className="whitespace-pre-wrap">{msg.error}</span>
+                    </div>
+                    {retryPrompt && onRetry && (
+                      <button
+                        type="button"
+                        disabled={isRunning}
+                        onClick={() => onRetry(retryPrompt)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-destructive/30 bg-background/70 px-2 py-0.5 text-3xs font-medium text-destructive transition-colors hover:bg-destructive/15 disabled:opacity-40"
+                      >
+                        <RotateCcw className="size-3" />
+                        <span>Retry</span>
+                      </button>
+                    )}
                   </div>
+                )}
+
+                {!msg.streaming && (msg.content || retryPrompt) && (
+                  <MessageActionBar
+                    markdown={msg.content}
+                    canRetry={Boolean(retryPrompt)}
+                    retryDisabled={isRunning}
+                    onQuote={() => handleQuoteText(msg.content)}
+                    onRetry={retryPrompt && onRetry ? () => onRetry(retryPrompt) : undefined}
+                  />
                 )}
               </div>
             )
@@ -213,6 +341,8 @@ export function MessageList({
           <div className="h-2" />
         </div>
       </div>
+
+      <SelectionQuotePopover containerRef={scrollRef} onQuote={handleQuoteText} />
 
       {showScrollButton && (
         <div className="pointer-events-none absolute right-0 bottom-3 left-0 flex justify-center px-6">

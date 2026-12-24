@@ -671,3 +671,209 @@ html.main-window #root {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* ============================================================================
+ * Rich Chat Markdown: Shiki Code Blocks, Mermaid, Callouts, Images, File Links
+ * ========================================================================== */
+
+.chat-code-block {
+  margin: 0.7rem 0;
+  border-radius: 10px;
+  border: 1px solid var(--chat-code-border);
+  background: var(--chat-code-surface);
+  overflow: hidden;
+}
+
+.chat-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.65rem 0.35rem 0.85rem;
+  border-bottom: 1px solid var(--chat-code-border);
+  background: color-mix(in srgb, var(--foreground) 3%, var(--chat-code-surface));
+}
+
+.chat-code-lang {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--chat-foreground-faint);
+  user-select: none;
+}
+
+.chat-code-body {
+  overflow-x: auto;
+}
+
+.chat-prose .chat-code-body pre,
+.chat-code-body pre.shiki,
+.chat-code-body pre.shiki-plain {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-x: auto;
+}
+
+.chat-code-body pre code {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  background: transparent;
+  padding: 0;
+  color: var(--chat-foreground);
+}
+
+/* Shiki dual-theme token colors across Light/Dark and all 7 color schemes */
+.chat-code-body .shiki span {
+  color: var(--shiki-light);
+}
+
+.dark .chat-code-body .shiki span {
+  color: var(--shiki-dark);
+}
+
+:root[data-scheme='pure-ink'] .chat-code-body .shiki span {
+  color: var(--shiki-ink-light);
+}
+
+:root.dark[data-scheme='pure-ink'] .chat-code-body .shiki span {
+  color: var(--shiki-ink-dark);
+}
+
+/* Mermaid diagram canvas */
+.chat-mermaid-canvas {
+  display: flex;
+  justify-content: center;
+  padding: 1rem;
+  overflow-x: auto;
+  background: var(--background);
+}
+
+.chat-mermaid-canvas svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* GitHub-style Callouts */
+.chat-callout {
+  --callout-accent: var(--primary);
+  margin: 0.7rem 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--callout-accent) 26%, var(--border));
+  border-left: 3px solid var(--callout-accent);
+  background: color-mix(in srgb, var(--callout-accent) 7%, var(--chat-canvas));
+}
+
+.chat-callout-note {
+  --callout-accent: var(--primary);
+}
+
+.chat-callout-tip {
+  --callout-accent: var(--status-success);
+}
+
+.chat-callout-important {
+  --callout-accent: color-mix(in srgb, var(--primary) 72%, var(--destructive));
+}
+
+.chat-callout-warning {
+  --callout-accent: var(--agent-working);
+}
+
+.chat-callout-caution {
+  --callout-accent: var(--destructive);
+}
+
+.chat-callout-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.3rem;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--callout-accent);
+}
+
+.chat-callout-body {
+  color: var(--chat-foreground);
+}
+
+.chat-callout-body > *:first-child {
+  margin-top: 0;
+}
+
+.chat-callout-body > *:last-child {
+  margin-bottom: 0;
+}
+
+/* Inline images */
+.chat-image-button {
+  display: inline-block;
+  margin: 0.45rem 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--card);
+  cursor: zoom-in;
+  transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+}
+
+.chat-image-button:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-soft);
+}
+
+.chat-image {
+  display: block;
+  max-width: min(100%, 560px);
+  max-height: 380px;
+  object-fit: contain;
+}
+
+.chat-image-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  margin: 0.35rem 0;
+  padding: 0.4rem 0.65rem;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  background: var(--card);
+  font-size: 12px;
+  color: var(--chat-foreground-faint);
+}
+
+/* Clickable local file links */
+.chat-prose a.chat-file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 5px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  vertical-align: baseline;
+  transition: background-color 120ms var(--ease-out);
+}
+
+.chat-prose a.chat-file-link:hover {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  text-decoration: underline;
+}
+
+.chat-file-link-icon {
+  opacity: 0.8;
+}

@@ -7,6 +7,10 @@ import type {
   ChatSession,
   CreateWorkflowInput,
   DiscoveredMcpServer,
+  FilePeek,
+  LoadedChatImage,
+  OpenFileLinkResult,
+  ResolvedFileLink,
   GitRepoChanges,
   HarnessId,
   HarnessStatus,
@@ -78,6 +82,14 @@ export type ElectronApi = {
     message: string,
     workflowId?: string
   ) => Promise<{ sha: string }>
+  /** Resolves a Markdown file link relative to the session working directory. */
+  resolveFileLink: (sessionId: string | null, href: string) => Promise<ResolvedFileLink | null>
+  peekFileLink: (sessionId: string | null, href: string) => Promise<FilePeek | null>
+  openFileLink: (sessionId: string | null, href: string) => Promise<OpenFileLinkResult>
+  revealFileLink: (sessionId: string | null, href: string) => Promise<void>
+  /** Loads a local or remote image as a data URL so the renderer CSP stays strict. */
+  loadChatImage: (sessionId: string | null, src: string) => Promise<LoadedChatImage>
+  copyImageToClipboard: (pngOrJpegDataUrl: string) => Promise<void>
   onSessionEvent: (listener: (event: SessionStreamEvent) => void) => () => void
 }
 
@@ -136,6 +148,14 @@ const api: ElectronApi = {
     ipcRenderer.invoke(IPC_CHANNELS.GIT_REVERT_FILE, projectId, filePath, untracked, workflowId),
   commitAllGit: (projectId, message, workflowId) =>
     ipcRenderer.invoke(IPC_CHANNELS.GIT_COMMIT_ALL, projectId, message, workflowId),
+  resolveFileLink: (sessionId, href) =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_RESOLVE_LINK, sessionId, href),
+  peekFileLink: (sessionId, href) => ipcRenderer.invoke(IPC_CHANNELS.FILE_PEEK_LINK, sessionId, href),
+  openFileLink: (sessionId, href) => ipcRenderer.invoke(IPC_CHANNELS.FILE_OPEN_LINK, sessionId, href),
+  revealFileLink: (sessionId, href) =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_REVEAL_LINK, sessionId, href),
+  loadChatImage: (sessionId, src) => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_LOAD_IMAGE, sessionId, src),
+  copyImageToClipboard: (dataUrl) => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_COPY_IMAGE, dataUrl),
   onSessionEvent: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: SessionStreamEvent): void => {
       listener(payload)
