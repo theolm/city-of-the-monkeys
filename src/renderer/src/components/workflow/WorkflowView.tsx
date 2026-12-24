@@ -23,6 +23,7 @@ import { getProjectAccentColor } from '@/lib/themes'
 import { useAppStore } from '@/store/app-store'
 import { MessageList } from '@/components/chat/MessageList'
 import { ChatComposer } from '@/components/chat/ChatComposer'
+import { ChatDropZone } from '@/components/chat/composer/ChatDropZone'
 import { cn } from '@/lib/cn'
 
 const HARNESS_SHORT: Record<HarnessId, string> = {
@@ -62,6 +63,7 @@ export function WorkflowView(): React.JSX.Element | null {
   const approveAndAdvanceWorkflow = useAppStore((s) => s.approveAndAdvanceWorkflow)
   const stopWorkflow = useAppStore((s) => s.stopWorkflow)
   const setPermissionMode = useAppStore((s) => s.setPermissionMode)
+  const setSessionModel = useAppStore((s) => s.setSessionModel)
   const sendMessage = useAppStore((s) => s.sendMessage)
   const stopTurn = useAppStore((s) => s.stopTurn)
   const respondPermission = useAppStore((s) => s.respondPermission)
@@ -134,7 +136,10 @@ export function WorkflowView(): React.JSX.Element | null {
   const nextStage = workflow.stages[stageIndex + 1]
 
   return (
-    <main className="flex h-full flex-1 flex-col overflow-hidden bg-chat-canvas">
+    <ChatDropZone
+      sessionId={viewedStage.sessionId}
+      className="relative flex h-full flex-1 flex-col overflow-hidden bg-chat-canvas"
+    >
       {/* Unified 48px Toolbar */}
       <header
         className={cn(
@@ -433,13 +438,16 @@ export function WorkflowView(): React.JSX.Element | null {
 
       {/* Follow-up / intervention composer for this stage */}
       <ChatComposer
+        sessionId={viewedStage.sessionId}
         harness={harness}
+        model={stageSession?.model}
         permissionMode={stageSession?.permissionMode ?? viewedStage.permissionMode}
         isRunning={Boolean(stageSession?.isRunning || viewedStage.status === 'running')}
         onSend={(text) => void sendMessage(viewedStage.sessionId, text)}
         onStop={() => void stopTurn(viewedStage.sessionId)}
         onTogglePermissionMode={(mode) => void setPermissionMode(viewedStage.sessionId, mode)}
+        onChangeModel={(nextModel) => void setSessionModel(viewedStage.sessionId, nextModel)}
       />
-    </main>
+    </ChatDropZone>
   )
 }
