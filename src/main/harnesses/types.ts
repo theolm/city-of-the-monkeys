@@ -55,6 +55,7 @@ export type HarnessSessionConfig = {
   systemPrompt?: string
   mcpServers?: McpServerConfig[]
   strictMcp?: boolean
+  kingProfile?: string
 }
 
 export interface AgentHarnessAdapter {

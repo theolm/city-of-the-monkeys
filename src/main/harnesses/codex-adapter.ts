@@ -167,10 +167,20 @@ export class CodexAdapter implements AgentHarnessAdapter {
       await this.dispose()
 
       const mcpArgs = buildCodexMcpOverrideArgs(strictMcp, config.mcpServers)
+      const env = { ...config.env }
+      if (config.kingProfile) {
+        const header = config.mcpServers?.find(s => s.name === 'cotm')?.headers?.Authorization
+        if (!header?.startsWith('Bearer ')) throw Error('Missing King MCP credentials.')
+        env.COTM_TURN_TOKEN = header.slice(7)
+        mcpArgs.push('-c', 'mcp_servers.cotm.bearer_token_env_var="COTM_TURN_TOKEN"')
+      }
+      const args = [...mcpArgs, 'app-server']
       this.client = new JsonRpcStdioClient(
-        config.executablePath,
-        [...mcpArgs, 'app-server'],
-        { cwd: config.cwd, env: config.env },
+        config.kingProfile ? '/usr/bin/sandbox-exec' : config.executablePath,
+        config.kingProfile
+          ? ['-p', config.kingProfile, config.executablePath, ...args]
+          : args,
+        { cwd: config.cwd, env },
         {
           onNotification: (method, params) => this.handleNotification(method, params),
           onRequest: (method, params) => this.handleIncomingRequest(method, params),
@@ -200,9 +210,11 @@ export class CodexAdapter implements AgentHarnessAdapter {
       this.client.notify('initialized')
     }
 
+    const approvalPolicy = config.permissionMode === 'auto' ? 'never' : 'on-request'
+    const sandbox = config.kingProfile
+      ? 'read-only'
+      : config.permissionMode === 'auto' ? 'danger-full-access' : 'workspace-write'
     if (this.client && this.threadId && this.threadPermissionMode !== config.permissionMode) {
-      const approvalPolicy = config.permissionMode === 'auto' ? 'never' : 'on-request'
-      const sandbox = config.permissionMode === 'auto' ? 'danger-full-access' : 'workspace-write'
       try {
         await this.client.request<Record<string, unknown>>(
           'thread/resume',
@@ -222,9 +234,6 @@ export class CodexAdapter implements AgentHarnessAdapter {
     }
 
     if (!this.threadId && this.client) {
-      const approvalPolicy = config.permissionMode === 'auto' ? 'never' : 'on-request'
-      const sandbox = config.permissionMode === 'auto' ? 'danger-full-access' : 'workspace-write'
-
       if (config.nativeSessionId) {
         try {
           const resumed = await this.client.request<Record<string, unknown>>(

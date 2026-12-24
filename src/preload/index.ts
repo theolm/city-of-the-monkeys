@@ -26,6 +26,7 @@ import type {
 } from '../shared/types'
 
 export type ElectronApi = {
+  kingCommand: (revision: number, command: import('../shared/king').KingCommand) => Promise<void>
   saveReviewSettings: (id: string, settings: import('../shared/reviews').ReviewSettings) => Promise<void>
   checkReviews: (id: string) => Promise<void>
   startReview: (id: string, reference: string) => Promise<string | null>
@@ -112,6 +113,7 @@ export type ElectronApi = {
 }
 
 const api: ElectronApi = {
+  kingCommand: (revision, command) => ipcRenderer.invoke(IPC_CHANNELS.KING_COMMAND, revision, command),
   saveReviewSettings: (id, settings) => ipcRenderer.invoke(IPC_CHANNELS.REVIEW_SAVE, id, settings),
   checkReviews: (id) => ipcRenderer.invoke(IPC_CHANNELS.REVIEW_CHECK, id),
   startReview: (id, reference) => ipcRenderer.invoke(IPC_CHANNELS.REVIEW_START, id, reference),

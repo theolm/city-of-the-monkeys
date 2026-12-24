@@ -258,6 +258,7 @@ export type WorkflowRunStatus =
   | 'failed'
 
 export type WorkflowRun = {
+  kingItemId?: string
   review?: import('./reviews').ReviewRound
   reviewOutdated?: boolean
   pullRequestUrl?: string
@@ -287,6 +288,8 @@ export type CreateWorkflowInput = {
 }
 
 export type SessionStreamEvent =
+  | { type: 'king.progress'; revision:number; preview?:string; liveTools?: ToolCallRecord[] }
+  | { type: 'king.updated'; king: import('./king').KingState }
   | { type: 'reviews.updated'; project: Project }
   | { type: 'session.updated'; session: ChatSession }
   | { type: 'message.created'; sessionId: string; message: ChatMessage }
@@ -297,6 +300,8 @@ export type SessionStreamEvent =
   | { type: 'workflow.deleted'; workflowId: string }
 
 export type AppSnapshot = {
+  king: import('./king').KingState
+  pendingPermissions:Record<string, PendingPermissionRequest[]>
   projects: Project[]
   sessions: ChatSession[]
   workflows: WorkflowRun[]

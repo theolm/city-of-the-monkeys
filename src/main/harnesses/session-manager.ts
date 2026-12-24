@@ -22,7 +22,7 @@ type PendingApprovalResolver = {
   resolve: (decision: PermissionDecision) => void
 }
 
-function createAdapter(harnessId: HarnessId): AgentHarnessAdapter {
+export function createAdapter(harnessId: HarnessId): AgentHarnessAdapter {
   switch (harnessId) {
     case 'antigravity':
       return new AntigravityAdapter()
@@ -230,15 +230,17 @@ export class SessionManager {
 
   async runTurnAndWait(
     sessionId: string,
-    text: string
+    text: string,
+    signal?: AbortSignal
   ): Promise<{ content: string; error?: string }> {
-    const turnPromise = await this.startTurn(sessionId, text)
+    const turnPromise = await this.startTurn(sessionId, text, signal)
     return turnPromise
   }
 
   private async startTurn(
     sessionId: string,
-    text: string
+    text: string,
+    signal?: AbortSignal
   ): Promise<Promise<{ content: string; error?: string }>> {
     const trimmed = text.trim()
     if (!trimmed) return Promise.resolve({ content: '' })
@@ -251,6 +253,7 @@ export class SessionManager {
     if (!project) throw new Error(`Project not found: ${session.projectId}`)
 
     const harnesses = await this.getHarnesses()
+    signal?.throwIfAborted()
     const harnessStatus = harnesses.find((h) => h.id === session.harnessId)
     if (!harnessStatus?.installed || !harnessStatus.executablePath) {
       throw new Error(
@@ -306,6 +309,10 @@ export class SessionManager {
     }
 
     const env = await resolveShellEnv()
+    if (signal?.aborted) {
+      this.finalizeTurn(sessionId, assistantMsg)
+      return Promise.resolve({ content: '', error: 'Stopped by user.' })
+    }
     const targetCwd = runningSession.workingDir || project.path
 
     // Resolve optional AgentProfile (system prompt, skills, MCP servers, model)
@@ -343,6 +350,9 @@ export class SessionManager {
       inputPreview?: string
       options: PendingPermissionRequest['options']
     }): Promise<PermissionDecision> => {
+      if (signal?.aborted) {
+        return { kind: 'deny', optionId: input.options.find(o => o.kind === 'deny')?.id ?? 'deny' }
+      }
       // Check live session permission mode so mid-turn toggles to Auto-approve take effect immediately
       const liveSession = this.store.getSession(sessionId)
       if (liveSession?.permissionMode === 'auto') {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   Bot,
+  Crown,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -134,6 +135,12 @@ export function Sidebar(): React.JSX.Element {
           <span className="font-mono text-3xs opacity-70">⌘K</span>
         </button>
       </div>
+
+      <button onClick={() => setActiveView('king')}
+        className={cn('mx-3 mb-2 flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold hover:bg-sidebar-accent',
+          activeView === 'king' && 'bg-sidebar-accent text-foreground')}>
+        <Crown className="size-4 text-primary" /> King of the Monkeys
+      </button>
 
       {/* Prominent New Workflow CTA when at least one project exists */}
       {projects.length > 0 && (
@@ -303,7 +310,7 @@ export function Sidebar(): React.JSX.Element {
                       )}
                       {/* Workflows */}
                       {projectWorkflows.map((wf) => {
-                        const isActive = wf.id === activeWorkflowId
+                        const isActive = activeView === 'workspace' && wf.id === activeWorkflowId
                         const completedCount = wf.stages.filter(
                           (s) => s.status === 'completed'
                         ).length
@@ -350,7 +357,7 @@ export function Sidebar(): React.JSX.Element {
 
                       {/* Standalone chats */}
                       {projectSessions.map((session) => {
-                        const isActive = session.id === activeSessionId
+                        const isActive = activeView === 'workspace' && session.id === activeSessionId
                         return (
                           <div
                             key={session.id}

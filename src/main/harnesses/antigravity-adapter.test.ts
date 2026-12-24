@@ -117,3 +117,12 @@ rl.on('line', (line) => {
     expect(toolEvents).toHaveLength(0)
   })
 })
+
+it('separates MCP permission requests from generic execute calls',async()=>{
+ const {acpPermissionToolName}=await import('./antigravity-adapter')
+ const call={kind:'execute',rawInput:{ServerName:'cotm',ToolName:'projects_list'}}
+ expect(acpPermissionToolName(call,'MCP Tool projects_list')).toBe('mcp__cotm__projects_list')
+ expect(acpPermissionToolName({kind:'execute'},'MCP Tool projects_list')).toBe('execute')
+ expect(acpPermissionToolName({kind:'execute'},'mcp__cotm__projects_list')).toBe('execute')
+ expect(acpPermissionToolName({},'mcp__cotm__projects_list')).toBe('unverified')
+})

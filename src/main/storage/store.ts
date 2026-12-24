@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
+import { renameSync, mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
   AgentProfile,
@@ -216,6 +216,19 @@ export class LocalStore {
     this.index = this.loadIndex()
   }
 
+  readKing(): import('../../shared/king').KingState {
+    const path = join(this.rootDir, 'king.json')
+    if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'))
+    return { revision: 0, messages: [], selected: [], busy: false,
+      settings: { model: '', instructions: '', skillIds: [] } }
+  }
+
+  saveKing(state: import('../../shared/king').KingState): void {
+    const path = join(this.rootDir, 'king.json')
+    writeFileSync(path + '.tmp', JSON.stringify(state), { mode: 0o600 })
+    renameSync(path + '.tmp', path)
+  }
+
   private loadIndex(): PersistedIndex {
     if (!existsSync(this.indexPath)) {
       return {
@@ -244,7 +257,7 @@ export class LocalStore {
         workflows: Array.isArray(parsed.workflows)
           ? parsed.workflows.map((w) => ({
               ...w,
-              status: w.status === 'running' ? 'waiting_approval' : w.status,
+              status: w.status === 'running' ? 'failed' : w.status,
               stages: w.stages.map((st) => ({
                 ...st,
                 status: st.status === 'running' ? 'failed' : st.status
@@ -282,7 +295,8 @@ export class LocalStore {
       null,
       2
     )
-    writeFileSync(this.indexPath, serialized, 'utf-8')
+    writeFileSync(this.indexPath + '.tmp', serialized, 'utf-8')
+    renameSync(this.indexPath + '.tmp', this.indexPath)
   }
 
   private messagesFile(sessionId: string): string {

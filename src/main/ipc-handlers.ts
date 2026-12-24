@@ -1,3 +1,4 @@
+import { ApplicationCommands } from './commands/application'
 import {
   app,
   clipboard,
@@ -12,6 +13,7 @@ import {
 import { mkdirSync, statSync, writeFileSync, type Stats } from 'node:fs'
 import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { KingService } from './king/service'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import type {
   AgentProfile,
@@ -55,6 +57,23 @@ export function registerIpcHandlers(
   workflowRunner: WorkflowRunner,
   reviews: import('./projects/review-service').ReviewService
 ): void {
+  const commands = new ApplicationCommands(store, workflowRunner,
+    sessionId => sessionManager.getPendingPermissions(sessionId).length > 0)
+  const king = new KingService(store, commands, state => {
+    const { revision, preview, liveTools } = state
+    const win=getWindow()
+    if (!win || win.isDestroyed()) return
+    win.webContents.send(IPC_CHANNELS.SESSION_EVENT,
+      preview !== undefined || liveTools
+        ? { type: 'king.progress', revision, preview, liveTools }
+        : { type: 'king.updated', king: state })
+
+  })
+  app.once('before-quit', () => king.shutdown())
+  ipcMain.handle(IPC_CHANNELS.KING_COMMAND, async (event, revision: number, command: unknown) => {
+    if (event.senderFrame !== getWindow()?.webContents.mainFrame) throw Error('Invalid sender.')
+    await king.execute(revision, command, await sessionManager.getHarnesses())
+  })
   ipcMain.handle(IPC_CHANNELS.REVIEW_SAVE, (_, id: string, settings: import('../shared/reviews').ReviewSettings) =>
     reviews.save(id, settings))
   ipcMain.handle(IPC_CHANNELS.REVIEW_CHECK, (_, id: string) => reviews.check(id))
@@ -64,13 +83,16 @@ export function registerIpcHandlers(
     const harnesses = await sessionManager.getHarnesses()
     const installedIds = harnesses.filter((h) => h.installed).map((h) => h.id)
     store.reconcileBuiltInAgentHarnesses(installedIds)
-    const projects = projectService.listProjects()
+    const projects = commands.projects()
     return {
       projects,
+      king: king.state,
+      pendingPermissions: Object.fromEntries(sessionManager.listSessions()
+        .filter(s=>s.isRunning).map(s=>[s.id,sessionManager.getPendingPermissions(s.id)])),
       sessions: sessionManager.listSessions(),
-      workflows: workflowRunner.listWorkflows(),
-      workflowTemplates: store.listWorkflowTemplates(installedIds),
-      agents: store.listAgents(),
+      workflows: commands.workflows(),
+      workflowTemplates: commands.templates(installedIds),
+      agents: commands.agents(),
       mcpServers: store.listMcpServers(),
       skills: discoverSkills(projects[0]?.path),
       harnesses
@@ -118,6 +140,7 @@ export function registerIpcHandlers(
   })
 
   ipcMain.handle(IPC_CHANNELS.PROJECT_REMOVE, async (_event, projectId: string) => {
+    king.removeProject(projectId)
     const removedSessionIds = projectService.removeProject(projectId)
     await sessionManager.disposeProjectSessions(removedSessionIds)
     return { removedSessionIds }
@@ -180,7 +203,7 @@ export function registerIpcHandlers(
   )
 
   ipcMain.handle(IPC_CHANNELS.WORKFLOW_CREATE, async (_event, input: CreateWorkflowInput) => {
-    return workflowRunner.createWorkflow(input)
+    return commands.create(input)
   })
 
   ipcMain.handle(IPC_CHANNELS.WORKFLOW_DELETE, async (_event, workflowId: string) => {
@@ -190,7 +213,7 @@ export function registerIpcHandlers(
   ipcMain.handle(
     IPC_CHANNELS.WORKFLOW_RUN_STAGE,
     async (_event, workflowId: string, stageIndex: number) => {
-      void workflowRunner.runStage(workflowId, stageIndex)
+      void commands.run(workflowId, stageIndex)
     }
   )
 
@@ -199,7 +222,7 @@ export function registerIpcHandlers(
   })
 
   ipcMain.handle(IPC_CHANNELS.WORKFLOW_STOP, async (_event, workflowId: string) => {
-    await workflowRunner.stopWorkflow(workflowId)
+    await commands.stop(workflowId)
   })
 
   ipcMain.handle(IPC_CHANNELS.WORKFLOW_SAVE_TEMPLATE, (_event, template: WorkflowTemplate) => {

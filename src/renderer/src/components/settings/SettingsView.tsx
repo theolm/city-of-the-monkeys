@@ -1,3 +1,4 @@
+import { KingSettingsPanel } from '../king/KingSettingsPanel'
 import { ReviewSettings } from './ReviewSettings'
 import { useState } from 'react'
 import {
@@ -97,6 +98,7 @@ export function SettingsView(): React.JSX.Element {
             </p>
           </div>
 
+          <KingSettingsPanel />
           <ReviewSettings />
 
           {/* Appearance mode (System / Light / Dark) */}

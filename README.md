@@ -69,7 +69,19 @@ Look at the bottom-left status strip in the sidebar (`Agy`, `Claude`, `Codex`). 
 ### 2. Add a local repository
 Click **Add** next to **Your repositories** in the sidebar (or **Add repository** on the welcome screen) and pick any local folder or Git repository. Branch metadata is detected automatically.
 
-### 3. Run a standalone chat or a multi-stage workflow
+### 3. Plan with King of the Monkeys
+
+The home screen is a single persistent conversation. Type `@` and select a project from the suggestions, or use **Projects**. Check the selected chips before sending. Try “Plan Apple sign-in across both apps and explain your choice of templates.”
+
+The King can request bounded file excerpts from selected projects and see workflow status across the workspace. A private, per-turn MCP server lets the local CLI request project names, template descriptions, workflow metadata and selected excerpts as needed. Deselecting a project prevents new reads. **Clear context** clears the app conversation, selection and proposals while keeping settings and workflows. The CLI may retain its own logs.
+
+Review the goals, stage permissions and branches. Edit a proposal and **Save changes**, or refine it in chat. Click **Start** to launch included workflows independently. Git projects default to isolated worktrees. Open any run to handle approvals. You can also request a stop or retry in chat and confirm the specific action.
+
+Expand tool calls to inspect progress and errors. For long conversations, open **Context** to see the older excerpts automatically selected on this device. **Retry message** resends a failed request with the same project selection. Workflow cards show stage progress and open the workflow for review.
+
+Use **Settings → King of the Monkeys** for the CLI, model, instructions and user skills. External MCP servers are disabled for this conversation. See the [implementation notes](docs/king-of-the-monkeys.md) for isolation and validation details.
+
+### 4. Run a standalone chat or a multi-stage workflow
 - **Standalone Chat:** Click `+` on any repository and pick a harness (`Antigravity`, `Claude Code`, or `Codex`). Stream Markdown replies, inspect collapsible thinking blocks and tool calls, cancel turns mid-stream, and toggle between **Ask** (interactive tool approval cards: *Approve / Allow for session / Deny*) and **Auto-approve**.
 - **Multi-Stage Workflow:** Click **New Workflow** (sidebar or repository row):
   1. Enter your goal and pick a built-in or custom **Workflow Template** (e.g., *Plan → Implement → Review*).
@@ -77,12 +89,12 @@ Click **Add** next to **Your repositories** in the sidebar (or **Add repository*
   3. Enable **Git Worktree Isolation** to automatically run the entire workflow on a dedicated branch in `~/.city-of-the-monkeys/worktrees/`, keeping your main working tree clean.
   4. When a stage pauses at a human gate, review its output, send follow-up tweaks directly in the stage chat, and click **Approve & Continue** — the latest assistant output and optional `git status` / `git diff` are automatically handed off to the next stage.
 
-### 4. Review diffs and ship
+### 5. Review diffs and ship
 - Open the **Changes** panel in the top-right toolbar to inspect modified and untracked files in a unified diff viewer.
 - Reference any changed file in chat with **Comment in chat**, **Revert** individual files safely, or **Quick Commit** directly from the panel.
 - When a worktree workflow finishes, **Merge** cleanly back into your main branch (blocked automatically if either tree is dirty), **Create GitHub PR** via `gh`, or **Export `.md`** to save a full Markdown report.
 
-### 5. Customize your workspace
+### 6. Customize your workspace
 - **Library (`Agents`, `MCP Servers`, `Templates`):** Create reusable agent instructions & discovered skills, manage MCP servers with optional strict MCP isolation per session, and save reusable workflow templates.
 - **Settings:** Switch between **System / Light / Dark** appearance and **7 built-in color schemes** (*Midnight Indigo*, *Yogurt Violet*, *Forest Emerald*, *Graphite & Teal*, *Editorial Rose*, *Pure Ink*, *Stone & Ochre*). The in-app brand mark adapts automatically to your active theme.
 - **Command Palette (`⌘K`):** Jump across repositories, workflows, chats, library views, and theme switches from the keyboard.
@@ -169,7 +181,9 @@ git push origin v0.0.2
     │   ├── storage/store.ts         # Local JSON index + per-session message storage
     │   ├── projects/                # Git metadata, diff/revert/commit & worktree isolation
     │   ├── harnesses/               # Unified adapter contract, shell PATH discovery & adapters
-    │   ├── mcp/                     # MCP server discovery & configuration
+    │   ├── commands/                # Shared operations and scoped tool registry
+    │   ├── king/                    # Global conversation, proposals and bundled skill
+    │   ├── mcp/                     # MCP discovery and private King server
     │   ├── skills/                  # Local skill discovery
     │   └── workflows/               # Multi-stage workflow runner & Markdown export
     ├── preload/

@@ -74,6 +74,12 @@ export class ClaudeAdapter implements AgentHarnessAdapter {
           : {})
       }
 
+      if (config.kingProfile) {
+        options.tools = []
+        options.settingSources = []
+        options.persistSession = false
+        options.systemPrompt = config.systemPrompt
+      }
       if (config.strictMcp) {
         options.strictMcpConfig = true
       }

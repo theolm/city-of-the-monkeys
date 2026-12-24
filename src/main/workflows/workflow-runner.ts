@@ -142,7 +142,7 @@ export class WorkflowRunner {
   }
 
   async createWorkflow(
-    input: CreateWorkflowInput,
+    input: CreateWorkflowInput & { kingItemId?: string },
     checkout?: { path: string; review: import('../../shared/reviews').ReviewRound }
   ): Promise<WorkflowRun> {
     const project = this.store.getProject(input.projectId)
@@ -167,7 +167,8 @@ export class WorkflowRunner {
       const created = await createWorkflowWorktree(
         project.path,
         this.worktreesRootDir,
-        preferredBranch
+        preferredBranch,
+        Boolean(input.kingItemId)
       )
       worktreePath = created.worktreePath
       worktreeBranch = created.branch
@@ -204,6 +205,7 @@ export class WorkflowRunner {
 
     const workflow: WorkflowRun = {
       id: workflowId,
+      kingItemId: input.kingItemId,
       projectId: input.projectId,
       title,
       goal,
@@ -228,7 +230,26 @@ export class WorkflowRunner {
     return workflow
   }
 
+  private attempts = new Map<string, AbortController>()
+
+  canRetry(workflowId: string): boolean {
+    const workflow = this.store.getWorkflow(workflowId)
+    return Boolean(workflow && workflow.status === 'failed' && !this.attempts.has(workflowId) &&
+      !workflow.stages.some(s => this.store.getSession(s.sessionId)?.isRunning))
+  }
+
   async runStage(workflowId: string, stageIndex: number): Promise<void> {
+    if (this.attempts.has(workflowId)) return
+    const attempt = new AbortController()
+    this.attempts.set(workflowId, attempt)
+    try {
+      await this.executeStage(workflowId, stageIndex, attempt.signal)
+    } finally {
+      if (this.attempts.get(workflowId) === attempt) this.attempts.delete(workflowId)
+    }
+  }
+
+  private async executeStage(workflowId: string, stageIndex: number, signal: AbortSignal): Promise<void> {
     const workflow = this.store.getWorkflow(workflowId)
     if (!workflow) throw new Error(`Workflow not found: ${workflowId}`)
     if (stageIndex < 0 || stageIndex >= workflow.stages.length) {
@@ -245,6 +266,7 @@ export class WorkflowRunner {
     this.syncStageOutputsFromMessages(workflow, stageIndex)
 
     const gitContext = stage.includeGitDiff && !workflow.review ? await captureGitContext(targetDir) : undefined
+    if (signal.aborted || !this.store.getWorkflow(workflowId)) return
     const prompt = buildStageHandoffPrompt(workflow, stageIndex, gitContext)
 
     const runningStages = workflow.stages.map((s, idx) =>
@@ -269,9 +291,9 @@ export class WorkflowRunner {
     this.emitEvent({ type: 'workflow.updated', workflow: runningWorkflow })
 
     try {
-      const result = await this.sessionManager.runTurnAndWait(stage.sessionId, prompt)
+      const result = await this.sessionManager.runTurnAndWait(stage.sessionId, prompt, signal)
       const latest = this.store.getWorkflow(workflowId)
-      if (!latest) return
+      if (!latest || signal.aborted) return
 
       if (result.error) {
         this.markStageFailed(latest, stageIndex, result.error)
@@ -288,6 +310,7 @@ export class WorkflowRunner {
             }
           : undefined
 
+      if (signal.aborted || !this.store.getWorkflow(workflowId)) return
       const isLastStage = stageIndex === latest.stages.length - 1
       const currentStage = latest.stages[stageIndex]
 
@@ -332,6 +355,7 @@ export class WorkflowRunner {
         }
         this.store.upsertWorkflow(updated)
         this.emitEvent({ type: 'workflow.updated', workflow: updated })
+        this.attempts.delete(workflowId)
         void this.runStage(workflowId, stageIndex + 1)
         return
       }
@@ -357,7 +381,7 @@ export class WorkflowRunner {
       this.emitEvent({ type: 'workflow.updated', workflow: waiting })
     } catch (error) {
       const latest = this.store.getWorkflow(workflowId)
-      if (!latest) return
+      if (!latest || signal.aborted) return
       const message = error instanceof Error ? error.message : String(error)
       this.markStageFailed(latest, stageIndex, message)
     }
@@ -369,7 +393,7 @@ export class WorkflowRunner {
 
     const idx = workflow.currentStageIndex
     const currentStage = workflow.stages[idx]
-    if (!currentStage) return
+    if (!currentStage || workflow.status !== 'waiting_approval' || currentStage.status !== 'waiting_approval') return
 
     // Capture the latest assistant message in case user sent follow-up tweaks in this stage
     const latestOutput = this.readLatestAssistantMessage(currentStage.sessionId) ?? currentStage.outputSummary
@@ -404,6 +428,11 @@ export class WorkflowRunner {
     if (!workflow) return
     const currentStage = workflow.stages[workflow.currentStageIndex]
     if (currentStage) {
+      const attempt = this.attempts.get(workflowId)
+      if (attempt) {
+        attempt.abort()
+        this.markStageFailed(workflow, workflow.currentStageIndex, 'Stopped by user.')
+      }
       await this.sessionManager.stopTurn(currentStage.sessionId)
     }
   }
@@ -421,6 +450,7 @@ export class WorkflowRunner {
       }
       await execFileAsync('git', ['worktree', 'remove', wf.worktreePath], { cwd: project.path })
     }
+    this.attempts.get(workflowId)?.abort()
     const sessionIds = this.store.removeWorkflow(workflowId)
     await this.sessionManager.disposeProjectSessions(sessionIds)
     if (!wf?.review && wf?.worktreePath && project) {

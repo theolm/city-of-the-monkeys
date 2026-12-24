@@ -31,7 +31,7 @@ import type {
   WorkflowTemplate
 } from '@shared/types'
 
-export type MainView = 'reviews' | 'workspace' | 'agents' | 'mcps' | 'templates' | 'settings'
+export type MainView = 'king' | 'reviews' | 'workspace' | 'agents' | 'mcps' | 'templates' | 'settings'
 
 export type ComposerDraft = {
   text: string
@@ -73,6 +73,7 @@ function persistDrafts(drafts: Record<string, ComposerDraft>): void {
 }
 
 type AppState = {
+  king?: import('@shared/king').KingState
   initialized: boolean
   theme: ResolvedTheme
   themeMode: ThemeMode
@@ -188,7 +189,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   sidebarCollapsed: false,
   reviewProjectId: null,
   openReviews: (reviewProjectId) => set({ reviewProjectId, activeView: 'reviews', changesPanelOpen: false }),
-  activeView: 'workspace',
+  activeView: 'king',
   projects: [],
   sessions: [],
   workflows: [],
@@ -213,12 +214,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   init: async () => {
     const snapshot = await window.api.getSnapshot()
-    const standaloneSessions = snapshot.sessions.filter((s) => !s.workflowId)
-    const firstWorkflow = snapshot.workflows[0] ?? null
-    const firstSession = standaloneSessions[0] ?? null
-
     set({
       initialized: true,
+      king: snapshot.king,
+      pendingPermissionsBySession: snapshot.pendingPermissions,
       projects: snapshot.projects,
       sessions: snapshot.sessions,
       workflows: snapshot.workflows,
@@ -228,12 +227,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       skills: snapshot.skills,
       harnesses: snapshot.harnesses
     })
-
-    if (firstWorkflow) {
-      await get().selectWorkflow(firstWorkflow.id)
-    } else if (firstSession) {
-      await get().selectSession(firstSession.id)
-    }
   },
 
   setActiveView: (view) => set({ activeView: view }),
@@ -269,7 +262,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   refreshHarnesses: async () => {
     const harnesses = await window.api.refreshHarnesses()
-    set({ harnesses })
+    const { workflowTemplates, agents } = await window.api.getSnapshot()
+    set({ harnesses, workflowTemplates, agents })
   },
 
   pickAndAddProject: async () => {
@@ -632,7 +626,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   deleteWorkflowTemplate: async (templateId) => {
-    const workflowTemplates = await window.api.deleteWorkflowTemplate(templateId)
+    await window.api.deleteWorkflowTemplate(templateId)
+    const { workflowTemplates } = await window.api.getSnapshot()
     set({ workflowTemplates })
   },
 
@@ -692,6 +687,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   clearError: () => set({ errorBanner: null }),
 
   applyStreamEvent: (event) => {
+    if (event.type === 'king.progress') {
+      const king=get().king
+      if(king?.busy && king.revision===event.revision)
+        set({king:{...king,preview:event.preview,liveTools:event.liveTools}})
+      return
+    }
+    if (event.type === 'king.updated') {
+      set({ king: event.king })
+      return
+    }
     if (event.type === 'reviews.updated') {
       set((state) => ({
         projects: state.projects.map((p) => p.id === event.project.id ? event.project : p)
