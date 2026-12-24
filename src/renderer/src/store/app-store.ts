@@ -1,9 +1,12 @@
 import { create } from 'zustand'
 import {
+  applyChatFontSizeToDocument,
   applyThemeToDocument,
+  loadStoredChatFontSize,
   loadStoredColorScheme,
   loadStoredThemeMode,
   resolveThemeMode,
+  type ChatFontSize,
   type ColorSchemeId,
   type ResolvedTheme,
   type ThemeMode
@@ -74,6 +77,7 @@ type AppState = {
   theme: ResolvedTheme
   themeMode: ThemeMode
   colorScheme: ColorSchemeId
+  chatFontSize: ChatFontSize
   sidebarCollapsed: boolean
   activeView: MainView
   projects: Project[]
@@ -102,6 +106,7 @@ type AppState = {
   setActiveView: (view: MainView) => void
   setThemeMode: (mode: ThemeMode) => void
   setColorScheme: (scheme: ColorSchemeId) => void
+  setChatFontSize: (fontSize: ChatFontSize) => void
   syncSystemTheme: () => void
   toggleTheme: () => void
   toggleSidebar: () => void
@@ -177,6 +182,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   theme: initialResolvedTheme,
   themeMode: initialThemeMode,
   colorScheme: initialColorScheme,
+  chatFontSize: loadStoredChatFontSize(),
   sidebarCollapsed: false,
   activeView: 'workspace',
   projects: [],
@@ -236,6 +242,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   setColorScheme: (scheme) => {
     const resolved = applyThemeToDocument(get().themeMode, scheme)
     set({ colorScheme: scheme, theme: resolved })
+  },
+
+  setChatFontSize: (fontSize) => {
+    applyChatFontSizeToDocument(fontSize)
+    set({ chatFontSize: fontSize })
   },
 
   syncSystemTheme: () => {

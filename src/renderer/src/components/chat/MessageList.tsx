@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowDown,
+  Brain,
   Check,
   ChevronDown,
   ChevronRight,
   Copy,
-  Loader2,
   Quote,
   RotateCcw,
   Sparkles
@@ -14,11 +14,14 @@ import {
 import type { ChatMessage, PendingPermissionRequest } from '@shared/types'
 import { useAppStore } from '@/store/app-store'
 import { quoteMarkdown } from '@/lib/markdown/quote'
-import { ToolCallRow } from './ToolCallRow'
 import { ApprovalCard } from './ApprovalCard'
 import { ChatMarkdown } from './markdown/ChatMarkdown'
 import { useCopyFeedback } from './markdown/CopyButton'
 import { SelectionQuotePopover } from './SelectionQuotePopover'
+import { ToolRunGroup } from './ToolRunGroup'
+import { TurnDiffRollup } from './TurnDiffRollup'
+import { TurnActivityLine } from './TurnActivityLine'
+import { ChatFindBar } from './ChatFindBar'
 
 const BOTTOM_THRESHOLD_PX = 48
 
@@ -31,20 +34,36 @@ type MessageListProps = {
   onRetry?: (prompt: string) => void
 }
 
+function formatMessageTime(timestamp: number): string {
+  try {
+    return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  } catch {
+    return ''
+  }
+}
+
 function ThinkingBlock({ text, streaming }: { text: string; streaming?: boolean }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const lineCount = text.trim().split('\n').length
+
   return (
-    <div className="mb-2">
+    <div className="rounded-lg border border-border/70 bg-card/45">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-chat-foreground-faint transition-colors hover:bg-accent/30 hover:text-chat-foreground"
+        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-2xs text-chat-foreground-faint transition-colors hover:bg-accent/35 hover:text-chat-foreground"
       >
-        {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-        <span>{streaming ? 'Thinking...' : 'Reasoning'}</span>
+        {open ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
+        <Brain className={`size-3 shrink-0 ${streaming ? 'animate-pulse text-agent-working' : ''}`} />
+        <span className="font-medium">{streaming ? 'Thinking…' : 'Reasoning'}</span>
+        {!streaming && (
+          <span className="ml-auto font-mono text-3xs opacity-70">
+            {lineCount} {lineCount === 1 ? 'line' : 'lines'}
+          </span>
+        )}
       </button>
       {open && (
-        <div className="mt-1 whitespace-pre-wrap border-l-2 border-border pl-3 text-xs text-chat-foreground-faint">
+        <div className="scrollbar-sleek max-h-64 overflow-y-auto whitespace-pre-wrap border-t border-border/60 px-3 py-2 text-xs leading-relaxed text-chat-foreground-faint">
           {text}
         </div>
       )}
@@ -54,6 +73,7 @@ function ThinkingBlock({ text, streaming }: { text: string; streaming?: boolean 
 
 function MessageActionBar({
   markdown,
+  timestamp,
   align = 'left',
   canRetry,
   retryDisabled,
@@ -61,6 +81,7 @@ function MessageActionBar({
   onRetry
 }: {
   markdown: string
+  timestamp: number
   align?: 'left' | 'right'
   canRetry?: boolean
   retryDisabled?: boolean
@@ -68,15 +89,19 @@ function MessageActionBar({
   onRetry?: () => void
 }): React.JSX.Element {
   const { copied, copy } = useCopyFeedback()
+  const timeLabel = formatMessageTime(timestamp)
   const btnClass =
     'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-3xs font-medium text-chat-foreground-faint transition-colors hover:bg-accent hover:text-chat-foreground disabled:pointer-events-none disabled:opacity-40'
 
   return (
     <div
-      className={`mt-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 ${
+      className={`mt-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 ${
         align === 'right' ? 'justify-end' : 'justify-start'
       }`}
     >
+      {align === 'right' && timeLabel && (
+        <span className="mr-1 font-mono text-3xs text-chat-foreground-faint/75">{timeLabel}</span>
+      )}
       {markdown.trim().length > 0 && (
         <>
           <button
@@ -105,6 +130,9 @@ function MessageActionBar({
           <RotateCcw className="size-3" />
           <span>Retry</span>
         </button>
+      )}
+      {align === 'left' && timeLabel && (
+        <span className="ml-1 font-mono text-3xs text-chat-foreground-faint/75">{timeLabel}</span>
       )}
     </div>
   )
@@ -138,6 +166,7 @@ export function MessageList({
   const currentSessionId = sessionId ?? messages[0]?.sessionId ?? null
   const lastMessage = messages[messages.length - 1]
   const isStreaming = Boolean(lastMessage?.streaming)
+  const findContentKey = `${currentSessionId ?? ''}:${messages.length}:${lastMessage?.content.length ?? 0}`
 
   const handleQuoteText = useCallback(
     (text: string): void => {
@@ -243,10 +272,13 @@ export function MessageList({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <ChatFindBar containerRef={scrollRef} contentKey={findContentKey} />
+
       <div
         ref={scrollRef}
         onScroll={handleScroll}
         onWheel={handleWheel}
+        data-chat-transcript="true"
         className="scrollbar-sleek flex-1 overflow-y-auto px-6 py-5"
       >
         <div className="mx-auto max-w-[var(--chat-content-max-width)] space-y-5">
@@ -259,6 +291,7 @@ export function MessageList({
                   </div>
                   <MessageActionBar
                     markdown={msg.content}
+                    timestamp={msg.createdAt}
                     align="right"
                     onQuote={() => handleQuoteText(msg.content)}
                   />
@@ -275,11 +308,7 @@ export function MessageList({
                 )}
 
                 {msg.toolCalls && msg.toolCalls.length > 0 && (
-                  <div className="space-y-1.5">
-                    {msg.toolCalls.map((tool) => (
-                      <ToolCallRow key={tool.id} tool={tool} />
-                    ))}
-                  </div>
+                  <ToolRunGroup tools={msg.toolCalls} />
                 )}
 
                 {msg.content && (
@@ -290,11 +319,10 @@ export function MessageList({
                   />
                 )}
 
-                {msg.streaming && !msg.content && (!msg.toolCalls || msg.toolCalls.length === 0) && (
-                  <div className="inline-flex items-center gap-2 text-xs text-chat-foreground-faint">
-                    <Loader2 className="size-3.5 animate-spin text-agent-working" />
-                    <span>Waiting for response...</span>
-                  </div>
+                {msg.streaming && <TurnActivityLine message={msg} />}
+
+                {!msg.streaming && msg.toolCalls && msg.toolCalls.length > 0 && (
+                  <TurnDiffRollup tools={msg.toolCalls} />
                 )}
 
                 {msg.error && (
@@ -320,6 +348,7 @@ export function MessageList({
                 {!msg.streaming && (msg.content || retryPrompt) && (
                   <MessageActionBar
                     markdown={msg.content}
+                    timestamp={msg.createdAt}
                     canRetry={Boolean(retryPrompt)}
                     retryDisabled={isRunning}
                     onQuote={() => handleQuoteText(msg.content)}

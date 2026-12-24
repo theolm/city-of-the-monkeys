@@ -1,5 +1,6 @@
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type ResolvedTheme = 'light' | 'dark'
+export type ChatFontSize = 'compact' | 'default' | 'comfortable'
 
 export type ColorSchemeId =
   | 'midnight-indigo'
@@ -93,9 +94,41 @@ export const COLOR_SCHEMES: ColorSchemeDefinition[] = [
 
 const THEME_MODE_KEY = 'cotm.themeMode'
 const COLOR_SCHEME_KEY = 'cotm.colorScheme'
+const CHAT_FONT_SIZE_KEY = 'cotm.chatFontSize'
 
 const VALID_MODES = new Set<ThemeMode>(['system', 'light', 'dark'])
 const VALID_SCHEMES = new Set<ColorSchemeId>(COLOR_SCHEMES.map((s) => s.id))
+const VALID_FONT_SIZES = new Set<ChatFontSize>(['compact', 'default', 'comfortable'])
+
+export const CHAT_FONT_SIZE_PX: Record<ChatFontSize, { size: string; lineHeight: string }> = {
+  compact: { size: '12.5px', lineHeight: '19.5px' },
+  default: { size: '13.5px', lineHeight: '21px' },
+  comfortable: { size: '15px', lineHeight: '23.5px' }
+}
+
+export function loadStoredChatFontSize(): ChatFontSize {
+  try {
+    const raw = window.localStorage.getItem(CHAT_FONT_SIZE_KEY)
+    if (raw && VALID_FONT_SIZES.has(raw as ChatFontSize)) {
+      return raw as ChatFontSize
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'default'
+}
+
+export function applyChatFontSizeToDocument(fontSize: ChatFontSize): void {
+  const spec = CHAT_FONT_SIZE_PX[fontSize]
+  const root = document.documentElement
+  root.style.setProperty('--chat-font-size', spec.size)
+  root.style.setProperty('--chat-line-height', spec.lineHeight)
+  try {
+    window.localStorage.setItem(CHAT_FONT_SIZE_KEY, fontSize)
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 export function loadStoredThemeMode(): ThemeMode {
   try {

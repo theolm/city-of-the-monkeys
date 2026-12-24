@@ -569,8 +569,8 @@ html.main-window #root {
 /* Editorial prose styling inside Native Chat */
 .chat-prose {
   color: var(--chat-foreground);
-  font-size: 13.5px;
-  line-height: 21px;
+  font-size: var(--chat-font-size, 13.5px);
+  line-height: var(--chat-line-height, 21px);
   word-break: break-word;
 }
 
@@ -876,4 +876,18 @@ html.main-window #root {
 
 .chat-file-link-icon {
   opacity: 0.8;
+}
+
+/* In-conversation Cmd+F find highlights */
+.chat-find-match {
+  background: color-mix(in srgb, var(--agent-working) 32%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+.chat-find-match-active {
+  background: var(--agent-working);
+  color: var(--primary-foreground);
+  box-shadow: 0 0 0 1px var(--agent-working);
 }
