@@ -1,3 +1,4 @@
+import { ReviewSettings } from './ReviewSettings'
 import { useState } from 'react'
 import {
   Check,
@@ -95,6 +96,8 @@ export function SettingsView(): React.JSX.Element {
               Customize appearance, color scheme, and local AI CLI harnesses.
             </p>
           </div>
+
+          <ReviewSettings />
 
           {/* Appearance mode (System / Light / Dark) */}
           <section className="space-y-3">

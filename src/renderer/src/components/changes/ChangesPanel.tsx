@@ -43,6 +43,7 @@ export function ChangesPanel({
   const [selectedFile, setSelectedFile] = useState<GitFileChange | null>(null)
   const [fileDiff, setFileDiff] = useState<string>('')
   const [loadingDiff, setLoadingDiff] = useState(false)
+  const reviewing = useAppStore(s => Boolean(s.workflows.find(w => w.id === workflowId)?.review))
   const [commitMessage, setCommitMessage] = useState('')
   const [committing, setCommitting] = useState(false)
   const [commitNotice, setCommitNotice] = useState<string | null>(null)
@@ -251,7 +252,7 @@ export function ChangesPanel({
                       <MessageSquarePlus className="size-3" />
                       <span>Comentar</span>
                     </button>
-                    <button
+                    {!reviewing && <button
                       type="button"
                       onClick={() => void handleRevert(selectedFile)}
                       title="Descartar alterações deste arquivo"
@@ -259,7 +260,7 @@ export function ChangesPanel({
                     >
                       <RotateCcw className="size-3" />
                       <span>Reverter</span>
-                    </button>
+                    </button>}
                   </div>
                 </div>
 
@@ -307,7 +308,7 @@ export function ChangesPanel({
           </div>
 
           {/* Quick commit footer */}
-          <div className="shrink-0 border-t border-border p-2.5">
+          {!reviewing && <div className="shrink-0 border-t border-border p-2.5">
             {commitNotice && (
               <div className="mb-1.5 text-2xs font-medium text-status-success">
                 {commitNotice}
@@ -341,7 +342,7 @@ export function ChangesPanel({
                 <span>Commit</span>
               </button>
             </div>
-          </div>
+          </div>}
         </>
       )}
     </aside>

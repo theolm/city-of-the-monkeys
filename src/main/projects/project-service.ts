@@ -60,8 +60,8 @@ export class ProjectService {
       throw new Error(`Directory does not exist: ${normalizedPath}`)
     }
 
-    const existing = this.store.getProjectByPath(normalizedPath)
     const git = await inspectGitMetadata(normalizedPath)
+    const existing = this.store.getProjectByPath(normalizedPath)
     const now = Date.now()
 
     if (existing) {
@@ -91,8 +91,10 @@ export class ProjectService {
     const existing = this.store.getProject(projectId)
     if (!existing) return undefined
     const git = await inspectGitMetadata(existing.path)
+    const latest = this.store.getProject(projectId)
+    if (!latest) return undefined
     const updated: Project = {
-      ...existing,
+      ...latest,
       isGitRepo: git.isGitRepo,
       gitBranch: git.gitBranch
     }

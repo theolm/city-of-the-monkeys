@@ -31,7 +31,7 @@ import type {
   WorkflowTemplate
 } from '@shared/types'
 
-export type MainView = 'workspace' | 'agents' | 'mcps' | 'templates' | 'settings'
+export type MainView = 'reviews' | 'workspace' | 'agents' | 'mcps' | 'templates' | 'settings'
 
 export type ComposerDraft = {
   text: string
@@ -79,6 +79,8 @@ type AppState = {
   colorScheme: ColorSchemeId
   chatFontSize: ChatFontSize
   sidebarCollapsed: boolean
+  reviewProjectId: string | null
+  openReviews: (id: string) => void
   activeView: MainView
   projects: Project[]
   sessions: ChatSession[]
@@ -184,6 +186,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   colorScheme: initialColorScheme,
   chatFontSize: loadStoredChatFontSize(),
   sidebarCollapsed: false,
+  reviewProjectId: null,
+  openReviews: (reviewProjectId) => set({ reviewProjectId, activeView: 'reviews', changesPanelOpen: false }),
   activeView: 'workspace',
   projects: [],
   sessions: [],
@@ -688,6 +692,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   clearError: () => set({ errorBanner: null }),
 
   applyStreamEvent: (event) => {
+    if (event.type === 'reviews.updated') {
+      set((state) => ({
+        projects: state.projects.map((p) => p.id === event.project.id ? event.project : p)
+      }))
+      return
+    }
     if (event.type === 'session.updated') {
       const prev = get().sessions.find((s) => s.id === event.session.id)
       const finishedTurn = Boolean(prev?.isRunning && !event.session.isRunning)

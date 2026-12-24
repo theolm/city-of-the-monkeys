@@ -18,6 +18,10 @@ export type HarnessStatus = {
 }
 
 export type Project = {
+  reviewSettings?: import('./reviews').ReviewSettings
+  reviewRequests?: import('./reviews').ReviewRequest[]
+  reviewError?: string
+  reviewedAt?: number
   id: string
   name: string
   path: string
@@ -254,6 +258,9 @@ export type WorkflowRunStatus =
   | 'failed'
 
 export type WorkflowRun = {
+  review?: import('./reviews').ReviewRound
+  reviewOutdated?: boolean
+  pullRequestUrl?: string
   id: string
   projectId: string
   title: string
@@ -280,6 +287,7 @@ export type CreateWorkflowInput = {
 }
 
 export type SessionStreamEvent =
+  | { type: 'reviews.updated'; project: Project }
   | { type: 'session.updated'; session: ChatSession }
   | { type: 'message.created'; sessionId: string; message: ChatMessage }
   | { type: 'message.updated'; sessionId: string; message: ChatMessage }

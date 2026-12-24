@@ -1,4 +1,7 @@
 export const IPC_CHANNELS = {
+  REVIEW_SAVE: 'review:save',
+  REVIEW_CHECK: 'review:check',
+  REVIEW_START: 'review:start',
   APP_GET_SNAPSHOT: 'app:get-snapshot',
   APP_SET_NATIVE_THEME: 'app:set-native-theme',
   HARNESS_REFRESH: 'harness:refresh',

@@ -52,8 +52,14 @@ export function registerIpcHandlers(
   store: LocalStore,
   projectService: ProjectService,
   sessionManager: SessionManager,
-  workflowRunner: WorkflowRunner
+  workflowRunner: WorkflowRunner,
+  reviews: import('./projects/review-service').ReviewService
 ): void {
+  ipcMain.handle(IPC_CHANNELS.REVIEW_SAVE, (_, id: string, settings: import('../shared/reviews').ReviewSettings) =>
+    reviews.save(id, settings))
+  ipcMain.handle(IPC_CHANNELS.REVIEW_CHECK, (_, id: string) => reviews.check(id))
+  ipcMain.handle(IPC_CHANNELS.REVIEW_START, (_, id: string, reference: string) => reviews.start(id, reference))
+
   ipcMain.handle(IPC_CHANNELS.APP_GET_SNAPSHOT, async (): Promise<AppSnapshot> => {
     const harnesses = await sessionManager.getHarnesses()
     const installedIds = harnesses.filter((h) => h.installed).map((h) => h.id)
@@ -277,6 +283,7 @@ export function registerIpcHandlers(
       env
     )
     if (result.url) {
+      workflowRunner.linkPullRequest(workflowId, result.url)
       void shell.openExternal(result.url)
     }
     return result
@@ -313,7 +320,8 @@ export function registerIpcHandlers(
     if (!project) return null
     if (workflowId) {
       const wf = workflowRunner.listWorkflows().find((w) => w.id === workflowId)
-      if (wf && wf.projectId === projectId && wf.worktreePath) {
+      if (!wf || wf.projectId !== projectId) return null
+      if (wf.worktreePath) {
         return wf.worktreePath
       }
     }
@@ -327,7 +335,7 @@ export function registerIpcHandlers(
       if (!dir) {
         return { isGitRepo: false, files: [], totalAdditions: 0, totalDeletions: 0 }
       }
-      return getRepoChanges(dir)
+      return getRepoChanges(dir, workflowId ? store.getWorkflow(workflowId)?.review : undefined)
     }
   )
 
@@ -336,7 +344,7 @@ export function registerIpcHandlers(
     async (_event, projectId: string, filePath: string, untracked?: boolean, workflowId?: string) => {
       const dir = resolveGitDir(projectId, workflowId)
       if (!dir) return ''
-      return getFileDiff(dir, filePath, Boolean(untracked))
+      return getFileDiff(dir, filePath, Boolean(untracked), workflowId ? store.getWorkflow(workflowId)?.review : undefined)
     }
   )
 
@@ -345,6 +353,7 @@ export function registerIpcHandlers(
     async (_event, projectId: string, filePath: string, untracked?: boolean, workflowId?: string) => {
       const dir = resolveGitDir(projectId, workflowId)
       if (!dir) throw new Error(`Project not found: ${projectId}`)
+      if (workflowId && store.getWorkflow(workflowId)?.review) throw new Error('Review diffs are read-only.')
       await revertFile(dir, filePath, Boolean(untracked))
     }
   )
@@ -543,6 +552,7 @@ export function registerIpcHandlers(
     async (_event, projectId: string, message: string, workflowId?: string) => {
       const dir = resolveGitDir(projectId, workflowId)
       if (!dir) throw new Error(`Project not found: ${projectId}`)
+      if (workflowId && store.getWorkflow(workflowId)?.review) throw new Error('Review diffs are read-only.')
       return commitAll(dir, message)
     }
   )
