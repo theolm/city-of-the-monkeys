@@ -171,7 +171,7 @@ export function ChatView(): React.JSX.Element {
           <button
             type="button"
             onClick={toggleChangesPanel}
-            title="Mostrar/ocultar painel de mudanças Git"
+            title="Toggle Git changes"
             className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-3xs font-medium transition-colors ${
               changesPanelOpen
                 ? 'border-ring bg-accent text-foreground'
@@ -184,11 +184,11 @@ export function ChatView(): React.JSX.Element {
           <button
             type="button"
             onClick={() => openWorkflowModal(activeProject.id)}
-            title="Criar um workflow de etapas neste repositório"
+            title="Create a workflow in this repository"
             className="inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-2 py-0.5 text-3xs font-medium text-foreground transition-colors hover:bg-accent"
           >
             <Layers className="size-3" />
-            <span>Novo Workflow</span>
+            <span>New workflow</span>
           </button>
           {activeSession.model && (
             <span className="hidden rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-3xs text-muted-foreground sm:inline">
@@ -225,7 +225,7 @@ export function ChatView(): React.JSX.Element {
         pendingPermissions={pendingPermissions}
         isRunning={activeSession.isRunning}
         onRespondPermission={(reqId, optId) => void respondPermission(reqId, optId)}
-        onRetry={(prompt) => void sendMessage(activeSession.id, prompt)}
+        onRetry={(prompt, paths) => void sendMessage(activeSession.id, prompt, paths)}
       />
 
       {/* Composer */}
@@ -235,7 +235,7 @@ export function ChatView(): React.JSX.Element {
         model={activeSession.model}
         permissionMode={activeSession.permissionMode}
         isRunning={activeSession.isRunning}
-        onSend={(text) => void sendMessage(activeSession.id, text)}
+        onSend={(text, paths) => void sendMessage(activeSession.id, text, paths)}
         onStop={() => void stopTurn(activeSession.id)}
         onTogglePermissionMode={(mode) => void setPermissionMode(activeSession.id, mode)}
         onChangeModel={(nextModel) => void setSessionModel(activeSession.id, nextModel)}

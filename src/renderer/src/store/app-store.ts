@@ -93,6 +93,7 @@ type AppState = {
   activeSessionId: string | null
   activeWorkflowId: string | null
   activeWorkflowStageIndex: number
+  workflowSourceId?: string
   workflowModalProjectId: string | null
   changesPanelOpen: boolean
   changesRefreshToken: number
@@ -121,7 +122,7 @@ type AppState = {
   deleteSession: (sessionId: string) => Promise<void>
   setPermissionMode: (sessionId: string, mode: PermissionMode) => Promise<void>
   setSessionModel: (sessionId: string, model?: string) => Promise<void>
-  sendMessage: (sessionId: string, text: string) => Promise<void>
+  sendMessage: (sessionId: string, text: string, attachmentPaths?: string[]) => Promise<void>
   stopTurn: (sessionId: string) => Promise<void>
   respondPermission: (requestId: string, optionId: string) => Promise<void>
   setDraftText: (sessionId: string, text: string) => void
@@ -133,7 +134,7 @@ type AppState = {
   editQueuedMessage: (sessionId: string, messageId: string) => void
   sendQueuedMessageNow: (sessionId: string, messageId: string) => Promise<void>
 
-  openWorkflowModal: (projectId: string) => void
+  openWorkflowModal: (projectId: string, sourceId?: string) => void
   closeWorkflowModal: () => void
   createWorkflow: (input: CreateWorkflowInput) => Promise<WorkflowRun>
   selectWorkflow: (workflowId: string, stageIndex?: number) => Promise<void>
@@ -377,10 +378,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     }))
   },
 
-  sendMessage: async (sessionId, text) => {
+  sendMessage: async (sessionId, text, attachmentPaths) => {
     set({ errorBanner: null })
     try {
-      await window.api.sendMessage(sessionId, text)
+      await window.api.sendMessage(sessionId, text, attachmentPaths)
     } catch (error) {
       set({ errorBanner: error instanceof Error ? error.message : String(error) })
     }
@@ -534,12 +535,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     }))
     const prompt = buildPromptWithAttachments(target.text, target.attachments)
     if (prompt) {
-      await get().sendMessage(sessionId, prompt)
+      await get().sendMessage(sessionId, prompt, target.attachments.map(a => a.absPath))
     }
   },
 
-  openWorkflowModal: (projectId) => set({ workflowModalProjectId: projectId }),
-  closeWorkflowModal: () => set({ workflowModalProjectId: null }),
+  openWorkflowModal: (projectId, workflowSourceId) => set({ workflowModalProjectId: projectId, workflowSourceId }),
+  closeWorkflowModal: () => set({ workflowModalProjectId: null, workflowSourceId: undefined }),
 
   createWorkflow: async (input) => {
     const workflow = await window.api.createWorkflow(input)
@@ -725,7 +726,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           }))
           const prompt = buildPromptWithAttachments(nextItem.text, nextItem.attachments)
           if (prompt) {
-            void get().sendMessage(event.session.id, prompt)
+            void get().sendMessage(event.session.id, prompt, nextItem.attachments.map(a => a.absPath))
           }
         }
       }

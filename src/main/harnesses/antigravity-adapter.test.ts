@@ -18,6 +18,8 @@ describe('AntigravityAdapter session/load replay suppression', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cotm-acp-replay-'))
     tempDirs.push(dir)
 
+    const image = join(dir, 'input.png')
+    writeFileSync(image, 'sample')
     const fakeAgy = join(dir, 'fake-agy.mjs')
     writeFileSync(
       fakeAgy,
@@ -32,7 +34,7 @@ rl.on('line', (line) => {
   const msg = JSON.parse(line)
 
   if (msg.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } })
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { promptCapabilities: { image: true } } } })
     return
   }
 
@@ -66,6 +68,15 @@ rl.on('line', (line) => {
   }
 
   if (msg.method === 'session/prompt') {
+    const image = msg.params.prompt[1]
+    if (image?.type !== 'image' || image.mimeType !== 'image/png' || image.data !== 'c2FtcGxl') {
+      send({ jsonrpc: '2.0', id: msg.id, error: { code: -1, message: 'Missing image' } })
+      return
+    }
+    send({ jsonrpc: '2.0', method: 'session/update', params: {
+      sessionId: msg.params.sessionId,
+      update: { sessionUpdate: 'usage_update', used: 80, cost: { currency: 'USD', amount: 0.4 } }
+    } })
     send({
       jsonrpc: '2.0',
       method: 'session/update',
@@ -93,6 +104,7 @@ rl.on('line', (line) => {
         'Please fix those issues',
         {
           cwd: dir,
+          attachmentPaths: [image],
           executablePath: fakeAgy,
           env: process.env as Record<string, string>,
           permissionMode: 'auto',
@@ -114,6 +126,7 @@ rl.on('line', (line) => {
     const toolEvents = events.filter((e) => e.type === 'tool.started' || e.type === 'tool.updated')
 
     expect(deltas).toBe('Fresh fix reply')
+    expect(events).toContainEqual({ type: 'session.usage', contextTokens: 80, costUsd: 0.4 })
     expect(toolEvents).toHaveLength(0)
   })
 })

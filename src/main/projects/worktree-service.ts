@@ -34,7 +34,7 @@ export async function createWorkflowWorktree(
     })
   } catch {
     throw new Error(
-      'Este repositório ainda não possui commits. Faça um commit inicial antes de criar um Git Worktree.'
+      'Create an initial commit before adding a worktree.'
     )
   }
 
@@ -105,12 +105,12 @@ export async function mergeWorktreeBranch(
 ): Promise<{ mergedInto: string; sha: string }> {
   if (!(await isWorkingTreeClean(worktreePath))) {
     throw new Error(
-      'A worktree possui alterações não comitadas. Faça commit (no painel Diff) antes de fazer merge.'
+      'The worktree has uncommitted changes. Commit them before merging.'
     )
   }
   if (!(await isWorkingTreeClean(repoPath))) {
     throw new Error(
-      'O repositório principal possui alterações não comitadas. Limpe ou comite antes de fazer merge.'
+      'The main checkout has uncommitted changes. Commit or stash them before merging.'
     )
   }
 
@@ -144,7 +144,7 @@ export async function createWorktreePullRequest(
 ): Promise<{ url: string }> {
   if (!(await isWorkingTreeClean(worktreePath))) {
     throw new Error(
-      'A worktree possui alterações não comitadas. Faça commit (no painel Diff) antes de abrir o PR.'
+      'The worktree has uncommitted changes. Commit them before opening a PR.'
     )
   }
 

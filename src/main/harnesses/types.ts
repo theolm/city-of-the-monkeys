@@ -1,4 +1,5 @@
 import type {
+  Usage,
   HarnessId,
   McpServerConfig,
   PermissionMode,
@@ -12,6 +13,8 @@ export type PermissionDecision = {
 }
 
 export type NormalizedChatEvent =
+  | { type: 'usage'; usage: Usage }
+  | { type: 'session.usage'; contextTokens?: number; costUsd?: number }
   | { type: 'session.ready'; nativeSessionId: string; model?: string }
   | { type: 'message.delta'; text: string }
   | { type: 'thinking.delta'; text: string }
@@ -46,6 +49,7 @@ export type HarnessTurnCallbacks = {
 }
 
 export type HarnessSessionConfig = {
+  attachmentPaths?: string[]
   cwd: string
   executablePath: string
   env: Record<string, string>

@@ -49,7 +49,7 @@ describe('renderWorkflowMarkdown', () => {
     expect(md).toContain('`wf/refatorar-login`')
     expect(md).toContain('Migrar auth para PKCE')
     expect(md).toContain('### 1. Planejar (`antigravity`)')
-    expect(md).toContain('2 arquivo(s), +40 / -10')
+    expect(md).toContain('2 file(s), +40 / -10')
     expect(md).toContain('PKCE implementado com testes.')
   })
 })

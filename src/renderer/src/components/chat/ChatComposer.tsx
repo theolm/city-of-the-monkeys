@@ -44,7 +44,7 @@ type ChatComposerProps = {
   model?: string
   permissionMode: PermissionMode
   isRunning: boolean
-  onSend: (text: string) => void
+  onSend: (text: string, attachmentPaths: string[]) => void
   onStop: () => void
   onTogglePermissionMode: (mode: PermissionMode) => void
   onChangeModel: (model?: string) => void
@@ -191,7 +191,7 @@ export function ChatComposer({
 
     const prompt = buildPromptWithAttachments(textToSend, attachmentsToSend)
     if (prompt) {
-      onSend(prompt)
+      onSend(prompt, attachmentsToSend.map(a => a.absPath))
     }
   }
 

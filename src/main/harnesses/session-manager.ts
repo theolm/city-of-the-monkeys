@@ -1,3 +1,4 @@
+import { sumUsage } from '../../shared/usage'
 import { randomUUID } from 'node:crypto'
 import type {
   ChatMessage,
@@ -223,8 +224,8 @@ export class SessionManager {
     }
   }
 
-  async sendMessage(sessionId: string, text: string): Promise<void> {
-    const turnPromise = await this.startTurn(sessionId, text)
+  async sendMessage(sessionId: string, text: string, attachmentPaths?: string[]): Promise<void> {
+    const turnPromise = await this.startTurn(sessionId, text, attachmentPaths)
     void turnPromise
   }
 
@@ -238,7 +239,8 @@ export class SessionManager {
 
   private async startTurn(
     sessionId: string,
-    text: string
+    text: string,
+    attachmentPaths?: string[]
   ): Promise<Promise<{ content: string; error?: string }>> {
     const trimmed = text.trim()
     if (!trimmed) return Promise.resolve({ content: '' })
@@ -254,7 +256,7 @@ export class SessionManager {
     const harnessStatus = harnesses.find((h) => h.id === session.harnessId)
     if (!harnessStatus?.installed || !harnessStatus.executablePath) {
       throw new Error(
-        `O CLI "${harnessStatus?.binaryName ?? session.harnessId}" não foi encontrado no PATH da máquina.`
+        `CLI "${harnessStatus?.binaryName ?? session.harnessId}" was not found on PATH.`
       )
     }
 
@@ -266,6 +268,7 @@ export class SessionManager {
       sessionId,
       role: 'user',
       content: trimmed,
+      attachmentPaths,
       createdAt: Date.now()
     }
     messages.push(userMsg)
@@ -273,7 +276,7 @@ export class SessionManager {
 
     // Auto-title session from first user message
     const autoTitle =
-      session.title === 'Novo chat'
+      session.title === 'New chat'
         ? trimmed.replace(/\s+/g, ' ').slice(0, 48) + (trimmed.length > 48 ? '…' : '')
         : session.title
 
@@ -373,6 +376,7 @@ export class SessionManager {
         trimmed,
         {
           cwd: targetCwd,
+          attachmentPaths,
           executablePath: harnessStatus.executablePath,
           env,
           permissionMode: runningSession.permissionMode,
@@ -458,6 +462,17 @@ export class SessionManager {
       return
     }
 
+    if (event.type === 'session.usage') {
+      assistantMsg.sessionCostUsd = event.costUsd ?? assistantMsg.sessionCostUsd
+      assistantMsg.contextTokens = event.contextTokens ?? assistantMsg.contextTokens
+      return
+    }
+
+    if (event.type === 'usage') {
+      assistantMsg.usage = { ...assistantMsg.usage, ...event.usage }
+      return
+    }
+
     if (event.type === 'message.delta') {
       assistantMsg.content += event.text
       this.emitEvent({ type: 'message.updated', sessionId, message: { ...assistantMsg } })
@@ -533,6 +548,17 @@ export class SessionManager {
     this.emitEvent({ type: 'message.updated', sessionId, message: { ...assistantMsg } })
 
     const current = this.store.getSession(sessionId)
+    if (current?.workflowId && messages && (assistantMsg.usage || assistantMsg.sessionCostUsd != null)) {
+      const workflow = this.store.getWorkflow(current.workflowId)
+      if (workflow) {
+        const totals = sumUsage(messages.map(message => message.usage))
+        const costUsd = [...messages].reverse().find(message => message.sessionCostUsd != null)?.sessionCostUsd
+        const usage = costUsd == null ? totals : { ...totals, costUsd }
+        const stages = workflow.stages.map(stage => stage.sessionId === sessionId ? { ...stage, usage } : stage)
+        const updated = this.store.upsertWorkflow({ ...workflow, stages })
+        this.emitEvent({ type: 'workflow.updated', workflow: updated })
+      }
+    }
     if (current && current.isRunning) {
       const updated: ChatSession = {
         ...current,

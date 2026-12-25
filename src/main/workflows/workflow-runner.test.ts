@@ -114,7 +114,15 @@ describe('WorkflowRunner', () => {
       expect(afterStage1.stages[0].status).toBe('waiting_approval')
       expect(afterStage1.stages[0].outputSummary).toBe('Plano: alterar arquivo foo.ts')
 
-      await runner.approveAndAdvance(wf.id)
+      const finishedAt = afterStage1.stages[0].completedAt!
+      expect(finishedAt).toBeGreaterThanOrEqual(afterStage1.stages[0].startedAt!)
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(finishedAt + 60_000)
+      try {
+        await runner.approveAndAdvance(wf.id)
+        expect(store.getWorkflow(wf.id)?.stages[0].completedAt).toBe(finishedAt)
+      } finally {
+        clock.mockRestore()
+      }
       // Wait a tick for async runStage(1) to finish
       await vi.waitFor(() => {
         expect(store.getWorkflow(wf.id)?.status).toBe('completed')
@@ -171,7 +179,7 @@ describe('WorkflowRunner', () => {
       '### git diff\n```diff\n+if (!token) return null\n```'
     )
 
-    expect(prompt).toContain('Etapa 2 de 2: Revisar')
+    expect(prompt).toContain('Stage 2 of 2: Revisar')
     expect(prompt).toContain('Corrigir crash no login')
     expect(prompt).toContain('Causa raiz: token nulo em auth.ts')
     expect(prompt).toContain('+if (!token) return null')

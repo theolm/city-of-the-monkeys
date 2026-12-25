@@ -44,7 +44,19 @@ export type ToolCallRecord = {
 
 export type ChatMessageRole = 'user' | 'assistant' | 'system'
 
+export type Usage = {
+  inputTokens?: number
+  outputTokens?: number
+  cachedTokens?: number
+  cacheWriteTokens?: number
+  costUsd?: number
+}
+
 export type ChatMessage = {
+  contextTokens?: number
+  sessionCostUsd?: number
+  attachmentPaths?: string[]
+  usage?: Usage
   id: string
   sessionId: string
   role: ChatMessageRole
@@ -246,6 +258,7 @@ export type WorkflowStageRun = WorkflowStageDraft & {
   outputSummary?: string
   diffSummary?: StageDiffSummary
   error?: string
+  usage?: Usage
   startedAt?: number
   completedAt?: number
 }

@@ -127,7 +127,7 @@ export function ChangesPanel({
     try {
       const { sha } = await window.api.commitAllGit(projectId, commitMessage.trim(), workflowId)
       setCommitMessage('')
-      setCommitNotice(`Commit ${sha} criado`)
+      setCommitNotice(`Commit ${sha} created`)
       setTimeout(() => setCommitNotice(null), 3000)
       await Promise.all([loadChanges(), refreshProjectGit(projectId)])
     } catch (err) {
@@ -138,7 +138,7 @@ export function ChangesPanel({
   }
 
   const handleCommentOnFile = (file: GitFileChange): void => {
-    injectComposerDraft(`Sobre o arquivo \`${file.path}\`: `)
+    injectComposerDraft(`Regarding file \`${file.path}\`: `)
   }
 
   return (
@@ -147,7 +147,7 @@ export function ChangesPanel({
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
         <div className="flex items-center gap-2">
           <FileCode2 className="size-3.5 text-muted-foreground" />
-          <span className="text-xs font-semibold text-foreground">Mudanças Git</span>
+          <span className="text-xs font-semibold text-foreground">Git changes</span>
           {changes?.isGitRepo && (
             <span className="rounded-full border border-border bg-muted px-1.5 py-0.25 font-mono text-3xs text-muted-foreground">
               {changes.files.length}
@@ -158,7 +158,7 @@ export function ChangesPanel({
           <button
             type="button"
             onClick={() => void loadChanges()}
-            title="Atualizar alterações"
+            title="Refresh changes"
             className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
@@ -166,7 +166,7 @@ export function ChangesPanel({
           <button
             type="button"
             onClick={toggleChangesPanel}
-            title="Fechar painel"
+            title="Close panel"
             className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <X className="size-3.5" />
@@ -182,14 +182,14 @@ export function ChangesPanel({
 
       {!changes?.isGitRepo ? (
         <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-muted-foreground">
-          Esta pasta não é um repositório Git.
+          This folder is not a Git repository.
         </div>
       ) : changes.files.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
           <Check className="mb-2 size-5 text-status-success" />
           <p className="text-xs font-medium text-foreground">Working tree limpo</p>
           <p className="mt-1 text-2xs text-muted-foreground">
-            Nenhuma alteração pendente neste repositório.
+            No pending changes in this repository.
           </p>
         </div>
       ) : (
@@ -246,20 +246,20 @@ export function ChangesPanel({
                     <button
                       type="button"
                       onClick={() => handleCommentOnFile(selectedFile)}
-                      title="Referenciar arquivo no chat"
+                      title="Reference file in chat"
                       className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-3xs text-foreground hover:bg-accent"
                     >
                       <MessageSquarePlus className="size-3" />
-                      <span>Comentar</span>
+                      <span>Comment</span>
                     </button>
                     {!reviewing && <button
                       type="button"
                       onClick={() => void handleRevert(selectedFile)}
-                      title="Descartar alterações deste arquivo"
+                      title="Discard changes to this file"
                       className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-3xs text-muted-foreground hover:border-destructive/40 hover:text-destructive"
                     >
                       <RotateCcw className="size-3" />
-                      <span>Reverter</span>
+                      <span>Revert</span>
                     </button>}
                   </div>
                 </div>
@@ -268,11 +268,11 @@ export function ChangesPanel({
                   {loadingDiff ? (
                     <div className="flex items-center gap-2 p-2 font-sans text-xs text-muted-foreground">
                       <Loader2 className="size-3.5 animate-spin" />
-                      <span>Carregando diff...</span>
+                      <span>Loading diff...</span>
                     </div>
                   ) : !fileDiff ? (
                     <div className="p-2 font-sans text-xs text-muted-foreground">
-                      Sem diff textual disponível.
+                      No text diff available.
                     </div>
                   ) : (
                     <div className="space-y-0">
@@ -325,7 +325,7 @@ export function ChangesPanel({
                     void handleCommit()
                   }
                 }}
-                placeholder="Mensagem de commit rápido..."
+                placeholder="Quick commit message..."
                 className="min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
               />
               <button

@@ -37,7 +37,7 @@ async function captureGitContext(repoPath: string): Promise<string | undefined> 
     if (diff.trim()) {
       const truncated =
         diff.length > MAX_DIFF_CHARS
-          ? `${diff.slice(0, MAX_DIFF_CHARS)}\n\n[... diff truncado em ${MAX_DIFF_CHARS} caracteres ...]`
+          ? `${diff.slice(0, MAX_DIFF_CHARS)}\n\n[... diff truncated at ${MAX_DIFF_CHARS} characters ...]`
           : diff.trim()
       parts.push(`### git diff\n\`\`\`diff\n${truncated}\n\`\`\``)
     }
@@ -63,12 +63,12 @@ export function buildStageHandoffPrompt(
   }
 
   sections.push(
-    `Você está executando a **Etapa ${stageIndex + 1} de ${workflow.stages.length}: ${stage.name}** de um workflow multi-agente.`
+    `You are running **Stage ${stageIndex + 1} of ${workflow.stages.length}: ${stage.name}** in a multi-agent workflow.`
   )
-  sections.push(`## Objetivo geral\n${workflow.goal}`)
+  sections.push(`## Overall goal\n${workflow.goal}`)
 
   if (stage.instruction.trim()) {
-    sections.push(`## Instruções desta etapa (${stage.name})\n${stage.instruction.trim()}`)
+    sections.push(`## Stage instructions (${stage.name})\n${stage.instruction.trim()}`)
   }
 
   const priorStages = workflow.stages
@@ -80,15 +80,15 @@ export function buildStageHandoffPrompt(
       const text = s.outputSummary!.trim()
       const bounded =
         text.length > MAX_STAGE_OUTPUT_CHARS
-          ? `${text.slice(0, MAX_STAGE_OUTPUT_CHARS)}\n\n[... saída truncada ...]`
+          ? `${text.slice(0, MAX_STAGE_OUTPUT_CHARS)}\n\n[... output truncated ...]`
           : text
-      return `### Etapa ${idx + 1}: ${s.name} (${s.harnessId})\n${bounded}`
+      return `### Stage ${idx + 1}: ${s.name} (${s.harnessId})\n${bounded}`
     })
-    sections.push(`## Contexto das etapas anteriores\n${historyBlocks.join('\n\n')}`)
+    sections.push(`## Previous stage context\n${historyBlocks.join('\n\n')}`)
   }
 
   if (gitContext) {
-    sections.push(`## Estado atual do Git no repositório\n${gitContext}`)
+    sections.push(`## Current Git state\n${gitContext}`)
   }
 
   return sections.join('\n\n')
@@ -150,7 +150,7 @@ export class WorkflowRunner {
       throw new Error(`Project not found: ${input.projectId}`)
     }
     if (input.stages.length === 0) {
-      throw new Error('O workflow precisa ter ao menos uma etapa.')
+      throw new Error('A workflow requires at least one stage.')
     }
 
     const workflowId = randomUUID()
@@ -253,6 +253,7 @@ export class WorkflowRunner {
             ...s,
             status: 'running' as const,
             error: undefined,
+            completedAt: undefined,
             startedAt: Date.now()
           }
         : s
@@ -278,6 +279,7 @@ export class WorkflowRunner {
         return
       }
 
+      const completedAt = Date.now()
       const repoChanges = await getRepoChanges(targetDir, workflow.review).catch(() => null)
       const diffSummary =
         repoChanges && repoChanges.isGitRepo
@@ -302,7 +304,7 @@ export class WorkflowRunner {
                   status: 'completed',
                   outputSummary: result.content,
                   diffSummary,
-                  completedAt: Date.now()
+                  completedAt
                 }
               : s
           ),
@@ -324,7 +326,7 @@ export class WorkflowRunner {
                   status: 'completed',
                   outputSummary: result.content,
                   diffSummary,
-                  completedAt: Date.now()
+                  completedAt
                 }
               : s
           ),
@@ -347,7 +349,7 @@ export class WorkflowRunner {
                 status: 'waiting_approval',
                 outputSummary: result.content,
                 diffSummary,
-                completedAt: Date.now()
+                completedAt
               }
             : s
         ),
@@ -385,7 +387,7 @@ export class WorkflowRunner {
               ...s,
               status: 'completed',
               outputSummary: latestOutput,
-              completedAt: Date.now()
+              completedAt: s.completedAt ?? Date.now()
             }
           : s
       ),
@@ -438,6 +440,7 @@ export class WorkflowRunner {
           ? {
               ...s,
               status: 'failed',
+              completedAt: s.completedAt ?? Date.now(),
               error: message
             }
           : s
