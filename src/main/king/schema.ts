@@ -7,6 +7,10 @@ export const proposal = z.object({
   templateId: id,
   title: text.max(160),
   goal: text,
+  dependencies: z
+    .array(z.strictObject({ projectId: id, shareResult: z.boolean() }))
+    .max(24)
+    .optional(),
   rationale: text
 })
 export const kingCommand = z.discriminatedUnion('type', [

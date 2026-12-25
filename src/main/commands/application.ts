@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import type { CreateWorkflowInput, HarnessId } from '../../shared/types'
+import type { CreateWorkflowInput, HarnessId, WorkflowRun } from '../../shared/types'
 import type { LocalStore } from '../storage/store'
 import type { WorkflowRunner } from '../workflows/workflow-runner'
 import { inspectProject } from './project-inspection'
@@ -34,6 +34,7 @@ export class ApplicationCommands {
       title: w.title,
       projectId: w.projectId,
       status: w.status,
+      dependencies: w.dependencies,
       stage: w.stages[w.currentStageIndex]?.name,
       position: w.currentStageIndex + 1,
       total: w.stages.length,
@@ -57,8 +58,12 @@ export class ApplicationCommands {
     return inspectProject(project, path, query, excluded)
   }
 
-  create(input: CreateWorkflowInput, kingItemId?: string) {
-    return this.runner.createWorkflow({ ...input, kingItemId })
+  create(
+    input: CreateWorkflowInput,
+    kingItemId?: string,
+    dependencies?: WorkflowRun['dependencies']
+  ) {
+    return this.runner.createWorkflow({ ...input, kingItemId }, undefined, dependencies)
   }
   run(id: string, stage: number) {
     return this.runner.runStage(id, stage)

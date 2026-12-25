@@ -259,6 +259,8 @@ export type WorkflowRunStatus =
 
 export type WorkflowRun = {
   kingItemId?: string
+  dependencies?: {workflowId:string; title:string; shareResult:boolean}[]
+  handoffs?: {title:string; result:string}[]
   review?: import('./reviews').ReviewRound
   reviewOutdated?: boolean
   pullRequestUrl?: string

@@ -53,8 +53,10 @@ function Conversation({ king }: { king: KingState }) {
   const harness = harnesses.find(
     (h) => h.installed && (!king.settings.harness || h.id === king.settings.harness)
   )
-  const active = workflows.filter((w) =>
-    ['running', 'waiting_approval', 'failed'].includes(w.status)
+  const active = workflows.filter(
+    (w) =>
+      ['running', 'waiting_approval', 'failed'].includes(w.status) ||
+      (w.status === 'draft' && w.dependencies?.length)
   )
   const mention = draft.slice(0, position).match(/(?:^|\s)@([^\s@]*)$/)
   const matches = projects.filter((p) =>

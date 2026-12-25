@@ -188,6 +188,10 @@ export function registerIpcHandlers(
   })
 
   ipcMain.handle(IPC_CHANNELS.SESSION_SEND_MESSAGE, async (_event, sessionId: string, text: string) => {
+    const workflowId = store.getSession(sessionId)?.workflowId
+    const workflow = workflowId && store.getWorkflow(workflowId)
+    if (workflow && workflow.dependencies?.length && !workflow.handoffs)
+      throw Error('Wait for the required workflows to complete.')
     await sessionManager.sendMessage(sessionId, text)
   })
 

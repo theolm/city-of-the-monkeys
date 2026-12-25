@@ -12,6 +12,7 @@ export type KingDraft = {
   templateId: string
   title: string
   goal: string
+  dependencies?: { projectId: string; shareResult: boolean }[]
   rationale: string
   included: boolean
   worktree: boolean

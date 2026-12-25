@@ -1,6 +1,6 @@
 # King of the Monkeys implementation plan
 
-**Release goal** — From one persistent global conversation, discuss a feature, inspect selected projects, approve an editable proposal and follow independent workflows across the application. The King is the default home screen. Project chats and manual workflow creation remain available.
+**Release goal** — From one persistent global conversation, discuss a feature, inspect selected projects, approve an editable proposal and follow parallel or dependent workflows across the application. The King is the default home screen. Project chats and manual workflow creation remain available.
 
 ## Implementation notes
 
@@ -13,7 +13,13 @@ Tool activity streams separately from the transcript. Rows show operation names,
 - [ApplicationCommands](../src/main/commands/application.ts) shares project, template, agent and workflow services between Electron IPC and King. Desktop execution methods stay outside the model registry.
 - [Scoped commands](../src/main/commands/scoped-commands.ts) capture selected IDs, validate input with Zod, and enforce per-turn limits. Register a new operation here with a description, strict schema, effect and handler. Use a reduced result that omits unrelated configuration and private data.
 - [King MCP server](../src/main/mcp/king-server.ts) maps each command to a provider-compatible tool name. It checks host, origin and a fresh bearer token, then closes on cancellation or completion. The endpoint and credential are transient. They are never saved in app settings.
-- [KingService](../src/main/king/service.ts) turns a pending request into a card. The renderer submits a separate revision-checked command when the user confirms. A single proposal may contain multiple independent projects.
+- [KingService](../src/main/king/service.ts) turns a pending request into a card. The renderer submits a separate revision-checked command when the user confirms. Each item may declare dependencies on other included projects. The app rejects cycles, duplicate dependencies and missing prerequisites before launch.
+
+### Coordinated workflows
+
+The runner creates sessions and worktrees at confirmation. It saves prerequisite workflow IDs with each dependent draft. Only a completed workflow releases its dependents. Approval gates, failures and missing workflows keep the queue blocked. Stopping a queued draft disables automatic start. Successful retries release waiting drafts. The runner checks the queue on startup and completion, independently of chat history.
+
+Sharing is explicit per dependency. The runner snapshots the latest final-stage assistant replies as reference data at first execution, splitting 8,000 characters between shared sources. All stages of the receiving workflow see that snapshot. Review the destination agents and permissions before approving sharing. Worktrees, files and Git branches remain separate.
 
 | Tools | Access |
 | --- | --- |

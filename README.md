@@ -75,7 +75,7 @@ The home screen is a single persistent conversation. Type `@` and select a proje
 
 The King can request bounded file excerpts from selected projects and see workflow status across the workspace. A private, per-turn MCP server lets the local CLI request project names, template descriptions, workflow metadata and selected excerpts as needed. Deselecting a project prevents new reads. **Clear context** clears the app conversation, selection and proposals while keeping settings and workflows. The CLI may retain its own logs.
 
-Review the goals, stage permissions and branches. Edit a proposal and **Save changes**, or refine it in chat. Click **Start** to launch included workflows independently. Git projects default to isolated worktrees. Open any run to handle approvals. You can also request a stop or retry in chat and confirm the specific action.
+Review the goals, stage permissions and branches. Edit a proposal and **Save changes**, or refine it in chat. Workflows run in parallel by default. Choose **Wait only** to require another project's successful completion or **Wait and receive final reply** to also share its final response with the receiving workflow. Review those choices before clicking **Start**. A failed prerequisite blocks its dependents until a successful retry. Git projects default to isolated worktrees. Open any run to handle approvals. You can also request a stop or retry in chat and confirm the specific action.
 
 Expand tool calls to inspect progress and errors. For long conversations, open **Context** to see the older excerpts automatically selected on this device. **Retry message** resends a failed request with the same project selection. Workflow cards show stage progress and open the workflow for review.
 

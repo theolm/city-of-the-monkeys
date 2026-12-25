@@ -4,6 +4,7 @@ import type { ToolCallRecord } from '../../shared/types'
 import { z } from 'zod'
 import type { HarnessId } from '../../shared/types'
 import type { KingMessage } from '../../shared/king'
+import { validateDependencies } from '../king/dependencies'
 import { proposal } from '../king/schema'
 import type { ApplicationCommands } from './application'
 
@@ -197,6 +198,7 @@ export function scopedCommands(
           if (!templates().some((t) => t.id === i.templateId && t.stages.length))
             throw Error('Choose an existing template.')
         }
+        validateDependencies(items)
         return stage({ propose: items })
       }
     ),

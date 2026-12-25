@@ -9,6 +9,7 @@ import { slugifyBranchName } from '../projects/worktree-service'
 import { kingCommand } from './schema'
 import { compactHistory } from './context'
 import { endActivity } from './activity'
+import { validateDependencies } from './dependencies'
 import { converse } from './chat'
 
 export class KingService {
@@ -160,6 +161,7 @@ export class KingService {
         const drafts = reply.propose
         if (new Set(drafts.map((d) => d.projectId)).size !== drafts.length)
           throw Error('Only one workflow per project is allowed in a proposal.')
+        validateDependencies(drafts)
         const prior = state.messages
           .slice()
           .reverse()
@@ -286,15 +288,29 @@ export class KingService {
               draft.rationale = 'Template selected manually.'
             return this.item(draft, prev)
           })
+          validateDependencies([
+            ...replacements.filter((i) => i.included),
+            ...m.items!.filter((i) => i.workflowId)
+          ])
           m.items = m.items?.map((i) => replacements.find((r) => r.id === i.id) ?? i)
-        } else if (cmd.type === 'start') return this.launch(pending.filter((i) => i.included))
+        } else if (cmd.type === 'start')
+          return this.launch(
+            pending.filter((i) => i.included),
+            m.items!
+          )
       }
     }
     this.save()
   }
 
-  private async launch(items: KingItem[]): Promise<void> {
+  private async launch(items: KingItem[], all: KingItem[]): Promise<void> {
     if (!items.length) throw Error('Include at least one project.')
+    validateDependencies([...items, ...all.filter((i) => i.workflowId)])
+    for (const item of items) {
+      if (item.dependencies?.some((edge) => !this.state.selected.includes(edge.projectId))) {
+        throw Error('Select all required projects before starting.')
+      }
+    }
     const paths = new Set<string>()
     const jobs = items.map((i) => {
       const { project, template, agents, fingerprint } = this.resolve(i)
@@ -343,9 +359,27 @@ export class KingService {
     }
     try {
       this.save()
-      await Promise.all(
-        jobs.map(async ({ i, template }) => {
+      const started = new Map<string, Promise<void>>()
+      const launchOne = (i: KingItem): Promise<void> => {
+        if (i.workflowId) return Promise.resolve()
+        const existing = started.get(i.id)
+        if (existing) return existing
+        const job = (async () => {
           try {
+            const { template } = jobs.find((j) => j.i === i)!
+            const dependencies = await Promise.all(
+              (i.dependencies ?? []).map(async (edge) => {
+                const source = all.find((x) => x.projectId === edge.projectId)!
+                await launchOne(source)
+                if (!source.workflowId || !this.store.getWorkflow(source.workflowId))
+                  throw Error('Required workflow unavailable. Check the parent workflow.')
+                return {
+                  workflowId: source.workflowId,
+                  title: this.store.getProject(source.projectId)!.name + ' · ' + source.title,
+                  shareResult: edge.shareResult
+                }
+              })
+            )
             const w = await this.app.create(
               {
                 projectId: i.projectId,
@@ -356,21 +390,26 @@ export class KingService {
                 useWorktree: i.worktree,
                 worktreeBranch: i.branch
               },
-              i.id
+              i.id,
+              dependencies.length ? dependencies : undefined
             )
             i.workflowId = w.id
             i.launching = false
             this.save()
-            void this.app.run(w.id, 0).catch((error) => {
-              i.error = String(error)
-              this.save()
-            })
+            if (!dependencies.length)
+              void this.app.run(w.id, 0).catch((error) => {
+                i.error = String(error)
+                this.save()
+              })
           } catch (error) {
             i.launching = false
             i.error = String(error)
           }
-        })
-      )
+        })()
+        started.set(i.id, job)
+        return job
+      }
+      await Promise.all(items.map(launchOne))
     } finally {
       this.launching = false
       this.state.busy = false

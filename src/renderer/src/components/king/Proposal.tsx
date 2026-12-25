@@ -17,6 +17,16 @@ export function RunRow({ id }: { id: string }) {
   const w = useAppStore((s) => s.workflows.find((w) => w.id === id))
   const project = useAppStore((s) => s.projects.find((p) => p.id === w?.projectId))
   const open = useAppStore((s) => s.selectWorkflow)
+  const workflows = useAppStore((s) => s.workflows)
+  const pending =
+    w?.dependencies?.filter(
+      (d) => workflows.find((source) => source.id === d.workflowId)?.status !== 'completed'
+    ) ?? []
+  const blocked = pending.some((d) =>
+    ['failed', 'missing'].includes(
+      workflows.find((source) => source.id === d.workflowId)?.status ?? 'missing'
+    )
+  )
   const stage = w?.stages[w.currentStageIndex]
   const permission = useAppStore(
     (s) => stage && s.pendingPermissionsBySession[stage.sessionId]?.length
@@ -36,7 +46,11 @@ export function RunRow({ id }: { id: string }) {
             ? 'Completed'
             : w.status === 'running'
               ? 'Running'
-              : 'Draft'
+              : w.dependencies?.length
+                ? blocked
+                  ? 'Blocked'
+                  : 'Queued'
+                : 'Draft'
   const Icon = waiting
     ? Clock
     : stopped
@@ -75,6 +89,11 @@ export function RunRow({ id }: { id: string }) {
         </span>
         <ArrowUpRight className="size-4 text-muted-foreground group-hover:text-primary" />
       </div>
+      {w.status === 'draft' && pending.length > 0 && (
+        <p className="text-muted-foreground">
+          Waiting for {pending.map((d) => d.title).join(', ')}
+        </p>
+      )}
       <div className="flex gap-1" aria-label="Workflow stages">
         {w.stages.map((step, k) => (
           <span
@@ -133,9 +152,11 @@ export function Proposal({
     const saved = items.filter((i) => !i.workflowId && !i.launching)[n]
     return (
       saved &&
-      (['title', 'goal', 'templateId', 'included', 'worktree', 'branch'] as const).some(
-        (k) => item[k] !== saved[k]
-      )
+      saved.id === item.id &&
+      (JSON.stringify(item.dependencies) !== JSON.stringify(saved.dependencies) ||
+        (['title', 'goal', 'templateId', 'included', 'worktree', 'branch'] as const).some(
+          (k) => item[k] !== saved[k]
+        ))
     )
   })
     ? changedItems
@@ -212,6 +233,59 @@ export function Proposal({
                   value={i.goal}
                   onChange={(e) => update({ goal: e.target.value })}
                 />
+                {items.length > 1 && (
+                  <div className="space-y-1.5 rounded-lg bg-muted/50 p-2.5">
+                    <p className="font-medium">
+                      {i.dependencies?.length ? 'Wait for completion' : 'Start in parallel'}
+                    </p>
+                    {items
+                      .filter((other) => other.id !== i.id)
+                      .map((other) => {
+                        const edge = i.dependencies?.find((d) => d.projectId === other.projectId)
+                        const rest =
+                          i.dependencies?.filter((d) => d.projectId !== other.projectId) ?? []
+                        const name =
+                          projects.find((p) => p.id === other.projectId)?.name ?? other.title
+                        return (
+                          <div key={other.id} className="flex items-center gap-2">
+                            <span className="min-w-0 flex-1 truncate" title={other.title}>
+                              {name} · {other.title}
+                            </span>
+                            <select
+                              aria-label={'Dependency on ' + name}
+                              className={field}
+                              value={!edge ? 'parallel' : edge.shareResult ? 'share' : 'wait'}
+                              onChange={(e) => {
+                                const mode = e.target.value
+                                update({
+                                  dependencies:
+                                    mode === 'parallel'
+                                      ? rest
+                                      : [
+                                          ...rest,
+                                          {
+                                            projectId: other.projectId,
+                                            shareResult: mode === 'share'
+                                          }
+                                        ]
+                                })
+                              }}
+                            >
+                              <option value="parallel">No dependency</option>
+                              <option value="wait">Wait only</option>
+                              <option value="share">Wait and receive final reply</option>
+                            </select>
+                          </div>
+                        )
+                      })}
+                    {i.dependencies?.some((d) => d.shareResult) && (
+                      <p className="text-muted-foreground">
+                        This workflow will receive up to 8,000 characters of final replies from the
+                        selected sources.
+                      </p>
+                    )}
+                  </div>
+                )}
                 <ol className="space-y-1 text-muted-foreground">
                   {template?.stages.map((s, k) => {
                     const a = agents.find((a) => a.id === s.agentId)

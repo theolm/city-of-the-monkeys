@@ -77,7 +77,7 @@ it.runIf(Boolean(harness))(
         king.state.revision,
         {
           type: 'send',
-          text: 'Read README.md in both selected projects with projects_read_file, then use workflows_propose to prepare enabling coupons in flags.json for both projects. Use the toggle template for each. No other changes.'
+          text: 'Read README.md in both selected projects with projects_read_file, then use workflows_propose to prepare enabling coupons in flags.json for both projects. Use the toggle template for each. The web project must wait for api and receive its final reply. Set dependencies on web to [{ "projectId": "api", "shareResult": true }]. No other changes.'
         },
         harnesses
       )
@@ -89,6 +89,9 @@ it.runIf(Boolean(harness))(
       ).toBeGreaterThanOrEqual(2)
       expect(store.listWorkflows()).toHaveLength(0)
       expect(reply.items?.every((i) => i.templateId === 'toggle' && i.worktree)).toBe(true)
+      expect(reply.items?.find((i) => i.projectId === 'web')?.dependencies).toEqual([
+        { projectId: 'api', shareResult: true }
+      ])
       await king.execute(king.state.revision, { type: 'start', index: 1 }, harnesses)
       expect(store.listWorkflows()).toHaveLength(2)
       await vi.waitFor(
@@ -105,6 +108,10 @@ it.runIf(Boolean(harness))(
           ).toBe(true),
         { timeout: 90000, interval: 300 }
       )
+      const web = store.listWorkflows().find((w) => w.projectId === 'web')!
+      const api = store.listWorkflows().find((w) => w.projectId === 'api')!
+      expect(web.stages[0].startedAt).toBeGreaterThanOrEqual(api.stages[0].completedAt!)
+      expect(web.handoffs?.[0].result).toBeTruthy()
       for (const w of store.listWorkflows()) {
         expect(w.status, w.stages[0].error ?? w.stages[0].outputSummary).toBe('completed')
         expect(JSON.parse(readFileSync(join(w.worktreePath!, 'flags.json'), 'utf8')).coupons).toBe(

@@ -564,3 +564,50 @@ describe('King activity and recovery', () => {
     expect(service.state.liveTools).toBeUndefined()
   })
 })
+
+describe('Coordinated workflows', () => {
+  it.each([true, false])(
+    'waits for success after retry and respects sharing=%s',
+    async (shareResult) => {
+      const { plan, run, turns, runner, service, store } = setup()
+      await plan()
+      const template = store.listWorkflowTemplates()[0]
+      store.saveWorkflowTemplate({ ...template, id: 'single', stages: template.stages.slice(0, 1) })
+      const items = service.state.messages[1].items!.map((i) => ({
+        ...i,
+        templateId: 'single',
+        dependencies: i.projectId === 'a' ? [{ projectId: 'b', shareResult }] : []
+      }))
+      await run({ type: 'edit', index: 1, items })
+      turns.mockResolvedValueOnce({ content: '', error: 'Try again' })
+      await run({ type: 'start', index: 1 })
+      const parent = store.listWorkflows().find((w) => w.projectId === 'b')!
+      const child = store.listWorkflows().find((w) => w.projectId === 'a')!
+      expect(parent.status).toBe('failed')
+      expect(child.status).toBe('draft')
+      await runner.runStage(child.id, 0)
+      expect(turns).toHaveBeenCalledTimes(1)
+      await run({ type: 'clear' })
+      turns.mockResolvedValueOnce({ content: 'API v2' + 'x'.repeat(9000) + 'private tail' })
+      await runner.runStage(parent.id, 0)
+      runner.resumeDependencies()
+      expect(turns).toHaveBeenCalledTimes(3)
+      expect(turns.mock.calls[2][0]).toBe(child.stages[0].sessionId)
+      expect(turns.mock.calls[2][1].includes('API v2')).toBe(shareResult)
+      expect(turns.mock.calls[2][1]).not.toContain('private tail')
+    }
+  )
+
+  it('rejects cycles and excluded prerequisites before creating sessions', async () => {
+    const { plan, run, service, store } = setup()
+    await plan()
+    const items = service.state.messages[1].items!.map((i) => ({
+      ...i,
+      dependencies: [{ projectId: i.projectId === 'a' ? 'b' : 'a', shareResult: false }]
+    }))
+    await expect(run({ type: 'edit', index: 1, items })).rejects.toThrow('circular')
+    items[1].included = false
+    await expect(run({ type: 'edit', index: 1, items })).rejects.toThrow('required project')
+    expect(store.listSessions()).toHaveLength(0)
+  })
+})

@@ -88,13 +88,16 @@ export function promptContext(state: KingState, projects: Project[], skills: str
       .slice(summary?.count ?? 0)
       .filter((m) => !m.failed)
       .map((m) => ({ role: m.role, targets: m.targets, text: m.text })),
-    latestDraft: items.map(({ projectId, templateId, title, goal, rationale, included }) => ({
-      projectId,
-      templateId,
-      title,
-      goal: bounded(goal, perGoal),
-      rationale: bounded(rationale, 200),
-      included
-    }))
+    latestDraft: items.map(
+      ({ projectId, templateId, title, goal, rationale, included, dependencies }) => ({
+        dependencies,
+        projectId,
+        templateId,
+        title,
+        goal: bounded(goal, perGoal),
+        rationale: bounded(rationale, 200),
+        included
+      })
+    )
   })
 }
