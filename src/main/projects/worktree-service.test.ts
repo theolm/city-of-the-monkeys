@@ -41,7 +41,7 @@ describe('worktree-service', () => {
       // Refuses merge while worktree has uncommitted changes
       await expect(
         mergeWorktreeBranch(repoDir, created.worktreePath, created.branch)
-      ).rejects.toThrow(/não comitadas/)
+      ).rejects.toThrow(/uncommitted changes/)
 
       // Commit in worktree and merge back into main
       execFileSync('git', ['add', '-A'], { cwd: created.worktreePath })

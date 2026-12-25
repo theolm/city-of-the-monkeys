@@ -108,29 +108,29 @@ export function CommandPalette(): React.JSX.Element | null {
       },
       {
         id: 'action-add-repo',
-        group: 'Ações',
-        label: 'Adicionar repositório local',
+        group: 'Actions',
+        label: 'Add local repository',
         icon: <FolderPlus className="size-3.5" />,
         run: () => void pickAndAddProject()
       },
       {
         id: 'action-toggle-diff',
-        group: 'Ações',
-        label: 'Alternar painel de Diff Git',
+        group: 'Actions',
+        label: 'Toggle Git changes',
         icon: <FileDiff className="size-3.5" />,
         run: () => toggleChangesPanel()
       },
       {
         id: 'action-toggle-theme',
-        group: 'Ações',
-        label: theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro',
+        group: 'Actions',
+        label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
         icon: theme === 'dark' ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />,
         run: () => toggleTheme()
       },
       {
         id: 'action-refresh-harnesses',
-        group: 'Ações',
-        label: 'Reescanear harnesses locais (agy, claude, codex)',
+        group: 'Actions',
+        label: 'Rescan local harnesses (agy, claude, codex)',
         icon: <RefreshCw className="size-3.5" />,
         run: () => void refreshHarnesses()
       }
@@ -150,8 +150,8 @@ export function CommandPalette(): React.JSX.Element | null {
     for (const p of projects) {
       list.push({
         id: `action-new-wf-${p.id}`,
-        group: 'Novo Workflow',
-        label: `Novo Workflow em ${p.name}`,
+        group: 'New workflow',
+        label: `New workflow in ${p.name}`,
         hint: p.gitBranch,
         icon: <Layers className="size-3.5" />,
         run: () => openWorkflowModal(p.id)
@@ -252,7 +252,7 @@ export function CommandPalette(): React.JSX.Element | null {
               setSelectedIdx(0)
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Buscar workflows, chats ou ações..."
+            placeholder="Search workflows, chats or actions..."
             className="w-full bg-transparent text-sm text-popover-foreground placeholder:text-muted-foreground focus:outline-none"
           />
           <span className="rounded border border-border px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
@@ -263,7 +263,7 @@ export function CommandPalette(): React.JSX.Element | null {
         <div className="scrollbar-sleek max-h-80 overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
             <div className="py-8 text-center text-xs text-muted-foreground">
-              Nenhum resultado encontrado.
+              No results found.
             </div>
           ) : (
             filtered.map((item, idx) => (

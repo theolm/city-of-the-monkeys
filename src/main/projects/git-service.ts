@@ -174,11 +174,11 @@ export async function getFileDiff(
     const st = statSync(abs)
     if (!st.isFile()) return ''
     if (st.size > MAX_UNTRACKED_DIFF_BYTES) {
-      return `--- /dev/null\n+++ b/${filePath}\n@@ -0,0 +1,1 @@\n+[Arquivo novo muito grande (${Math.round(st.size / 1024)} KB) para pré-visualização]`
+      return `--- /dev/null\n+++ b/${filePath}\n@@ -0,0 +1,1 @@\n+[New file too large (${Math.round(st.size / 1024)} KB) to preview]`
     }
     const buf = readFileSync(abs)
     if (buf.includes(0)) {
-      return `--- /dev/null\n+++ b/${filePath}\n@@ -0,0 +1,1 @@\n+[Arquivo binário novo]`
+      return `--- /dev/null\n+++ b/${filePath}\n@@ -0,0 +1,1 @@\n+[New binary file]`
     }
     const lines = buf.toString('utf-8').split('\n')
     const added = lines.map((l) => `+${l}`).join('\n')
@@ -231,7 +231,7 @@ export async function revertFile(
 export async function commitAll(repoPath: string, message: string): Promise<{ sha: string }> {
   const trimmed = message.trim()
   if (!trimmed) {
-    throw new Error('A mensagem de commit não pode estar vazia.')
+    throw new Error('Enter a commit message.')
   }
   await execFileAsync('git', ['add', '-A'], { cwd: repoPath, timeout: 10_000 })
   await execFileAsync('git', ['commit', '-m', trimmed], { cwd: repoPath, timeout: 10_000 })

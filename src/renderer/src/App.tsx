@@ -18,6 +18,7 @@ export function App(): React.JSX.Element {
   const applyStreamEvent = useAppStore((s) => s.applyStreamEvent)
   const syncSystemTheme = useAppStore((s) => s.syncSystemTheme)
   const reviewProject = useAppStore(s => s.projects.find(p => p.id === s.reviewProjectId))
+  const modalProject = useAppStore(s => s.workflowModalProjectId)
   const activeView = useAppStore((s) => s.activeView)
   const activeWorkflowId = useAppStore((s) => s.activeWorkflowId)
   const activeSessionId = useAppStore((s) => s.activeSessionId)
@@ -69,7 +70,7 @@ export function App(): React.JSX.Element {
           />
         )}
       </div>
-      <NewWorkflowModal />
+      {modalProject && <NewWorkflowModal key={modalProject} />}
       <CommandPalette />
       <ImageLightbox />
     </div>
