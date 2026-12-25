@@ -73,37 +73,37 @@ export const DEFAULT_AGENTS: AgentProfile[] = [
 export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'tpl-plan-implement-review',
-    name: 'Planejar → Implementar → Revisar',
-    description: 'Analisa o repositório e propõe um plano, implementa as mudanças e faz revisão final.',
+    name: 'Plan → Implement → Review',
+    description: 'Plan, implement and review changes in the repository.',
     builtIn: true,
     stages: [
       {
         id: 'stage-plan',
-        name: 'Planejar',
+        name: 'Plan',
         harnessId: 'antigravity',
         permissionMode: 'ask',
         instruction:
-          'Explore o repositório e produza um plano técnico claro e objetivo (arquivos a alterar, riscos e critérios de validação). Não modifique arquivos ainda.',
+          'Explore the repository and prepare a technical plan with affected files, risks and validation criteria. Do not edit files yet.',
         gate: 'human',
         includeGitDiff: false
       },
       {
         id: 'stage-implement',
-        name: 'Implementar',
+        name: 'Implement',
         harnessId: 'claude',
         permissionMode: 'ask',
         instruction:
-          'Siga o plano aprovado da etapa anterior para implementar a solução com código limpo, tipado e testado.',
+          'Implement the approved plan with clean, typed and tested code.',
         gate: 'human',
         includeGitDiff: false
       },
       {
         id: 'stage-review',
-        name: 'Revisar',
+        name: 'Review',
         harnessId: 'codex',
         permissionMode: 'ask',
         instruction:
-          'Revise o git diff produzido, procure bugs, regressões, problemas de edge cases ou testes faltando e reporte um veredito claro.',
+          'Review the Git diff for bugs, regressions, edge cases and missing tests. Give a clear verdict.',
         gate: 'human',
         includeGitDiff: true
       }
@@ -111,27 +111,27 @@ export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   },
   {
     id: 'tpl-implement-review',
-    name: 'Implementar → Revisar',
-    description: 'Fluxo rápido em 2 etapas: um agente implementa e outro faz code review independente.',
+    name: 'Implement → Review',
+    description: 'Implement changes and have a second agent review them independently.',
     builtIn: true,
     stages: [
       {
         id: 'stage-build',
-        name: 'Implementar',
+        name: 'Implement',
         harnessId: 'antigravity',
         permissionMode: 'ask',
         instruction:
-          'Implemente o objetivo descrito no repositório, validando com build e testes quando aplicável.',
+          'Implement the goal in the repository and verify it with builds and tests where applicable.',
         gate: 'auto',
         includeGitDiff: false
       },
       {
         id: 'stage-audit',
-        name: 'Revisar',
+        name: 'Review',
         harnessId: 'claude',
         permissionMode: 'ask',
         instruction:
-          'Faça uma revisão crítica do diff gerado na etapa anterior apontando riscos, melhorias e verificando se todos os requisitos foram atendidos.',
+          'Review the previous stage’s diff, identify risks and improvements and verify all requirements.',
         gate: 'human',
         includeGitDiff: true
       }
@@ -139,37 +139,37 @@ export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   },
   {
     id: 'tpl-investigate-fix-verify',
-    name: 'Investigar → Corrigir → Verificar',
-    description: 'Pipeline focado em diagnóstico de bugs, correção cirúrgica e verificação final.',
+    name: 'Investigate → Fix → Verify',
+    description: 'Diagnose a bug, apply a focused fix and verify the result.',
     builtIn: true,
     stages: [
       {
         id: 'stage-investigate',
-        name: 'Investigar',
+        name: 'Investigate',
         harnessId: 'antigravity',
         permissionMode: 'ask',
         instruction:
-          'Investigue a causa raiz do problema sem alterar arquivos. Liste evidências exatas (arquivos, funções e motivo).',
+          'Investigate the root cause without editing files. Provide evidence including files and functions.',
         gate: 'human',
         includeGitDiff: false
       },
       {
         id: 'stage-fix',
-        name: 'Corrigir',
+        name: 'Fix',
         harnessId: 'codex',
         permissionMode: 'ask',
         instruction:
-          'Aplique a correção mínima e segura com base na causa raiz identificada e adicione um teste que reproduza o bug.',
+          'Apply a minimal safe fix for the identified cause and add a regression test.',
         gate: 'auto',
         includeGitDiff: false
       },
       {
         id: 'stage-verify',
-        name: 'Verificar',
+        name: 'Verify',
         harnessId: 'antigravity',
         permissionMode: 'ask',
         instruction:
-          'Valide a correção rodando os testes/build relevantes e confirme que não houve regressões.',
+          'Run relevant tests and builds to verify the fix and check for regressions.',
         gate: 'human',
         includeGitDiff: true
       }
@@ -447,6 +447,23 @@ export class LocalStore {
     })
 
     return [...builtIns, ...this.index.customTemplates]
+  }
+
+  saveCatalog(agents: AgentProfile[], templates: WorkflowTemplate[]): void {
+    const previous = this.index
+    const merge = <T extends {id:string}>(current:T[], updates:T[]) =>
+      [...new Map([...current,...updates].map(item=>[item.id,item])).values()]
+    this.index = {
+      ...previous,
+      agents: merge(previous.agents,agents),
+      customTemplates: merge(previous.customTemplates,templates)
+    }
+    try {
+      this.persistIndex()
+    } catch (error) {
+      this.index = previous
+      throw error
+    }
   }
 
   saveWorkflowTemplate(template: WorkflowTemplate): WorkflowTemplate {

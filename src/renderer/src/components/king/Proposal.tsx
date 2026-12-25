@@ -1,3 +1,4 @@
+import { WorkflowMetrics } from '../workflow/Metrics'
 import { useState } from 'react'
 import {
   ArrowUpRight,
@@ -94,6 +95,7 @@ export function RunRow({ id }: { id: string }) {
           Waiting for {pending.map((d) => d.title).join(', ')}
         </p>
       )}
+      <WorkflowMetrics stages={w.stages} />
       <div className="flex gap-1" aria-label="Workflow stages">
         {w.stages.map((step, k) => (
           <span
@@ -147,6 +149,8 @@ export function Proposal({
   const projects = useAppStore((s) => s.projects)
   const templates = useAppStore((s) => s.workflowTemplates)
   const agents = useAppStore((s) => s.agents)
+  const workflows = useAppStore(s => s.workflows)
+  const runs = workflows.filter(w => items.some(item => item.workflowId === w.id))
   const [changedItems, setChanges] = useState<KingItem[]>()
   const changes = changedItems?.some((item, n) => {
     const saved = items.filter((i) => !i.workflowId && !i.launching)[n]
@@ -165,6 +169,11 @@ export function Proposal({
   const count = drafts.filter((i) => i.included).length
   return (
     <div className="mt-3 space-y-2">
+      {runs.length > 1 && (
+        <div className="flex items-center gap-2 text-xs">
+          Combined stage time and usage <WorkflowMetrics stages={runs.flatMap(w => w.stages)} />
+        </div>
+      )}
       {items.map((i) =>
         i.workflowId ? (
           <div key={i.id}>

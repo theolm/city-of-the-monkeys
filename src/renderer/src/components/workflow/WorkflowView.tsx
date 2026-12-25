@@ -1,3 +1,4 @@
+import { ExecutionTime, WorkflowMetrics, UsageLabel } from './Metrics'
 import { useState } from 'react'
 import {
   AlertCircle,
@@ -48,6 +49,7 @@ function StageStatusIcon({ status }: { status: WorkflowStageStatus }): React.JSX
 }
 
 export function WorkflowView(): React.JSX.Element | null {
+  const openWorkflowModal = useAppStore(s => s.openWorkflowModal)
   const openReviews = useAppStore(s => s.openReviews)
   const workflows = useAppStore((s) => s.workflows)
   const projects = useAppStore((s) => s.projects)
@@ -89,7 +91,7 @@ export function WorkflowView(): React.JSX.Element | null {
     setActionNotice(null)
     try {
       const res = await window.api.mergeWorkflowWorktree(workflow.id)
-      setActionNotice(`Merge concluído em "${res.mergedInto}" (${res.sha})`)
+      setActionNotice(`Merged into "${res.mergedInto}" (${res.sha})`)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -103,7 +105,7 @@ export function WorkflowView(): React.JSX.Element | null {
     setActionNotice(null)
     try {
       const res = await window.api.createWorkflowPullRequest(workflow.id)
-      setActionNotice(res.url ? `PR criado: ${res.url}` : 'Pull Request criado no GitHub')
+      setActionNotice(res.url ? `PR created: ${res.url}` : 'Pull request created on GitHub')
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -132,7 +134,7 @@ export function WorkflowView(): React.JSX.Element | null {
     try {
       const res = await window.api.exportWorkflowMarkdown(workflow.id)
       if (res.savedPath) {
-        setActionNotice(`Relatório salvo em ${res.savedPath}`)
+        setActionNotice(`Report saved to ${res.savedPath}`)
       }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err))
@@ -189,6 +191,15 @@ export function WorkflowView(): React.JSX.Element | null {
         </div>
 
         <div className="app-no-drag flex shrink-0 items-center gap-1.5">
+          {!workflow.review && (
+            <button
+              className="rounded-md border border-border px-2 py-1 text-2xs hover:bg-accent"
+              onClick={() => openWorkflowModal(workflow.projectId, workflow.id)}
+              title="Duplicate workflow"
+            >
+              Duplicate workflow
+            </button>
+          )}
           {workflow.review && (
             <button className="text-xs text-primary" onClick={() => openReviews(workflow.projectId)}>Review history</button>
           )}
@@ -264,6 +275,7 @@ export function WorkflowView(): React.JSX.Element | null {
             {workflow.title}
           </h1>
           <div className="flex flex-wrap items-center gap-1.5">
+            <WorkflowMetrics stages={workflow.stages} />
             {workflow.review ? (
               <span className="font-mono text-2xs text-muted-foreground" title={workflow.worktreePath}>
                 {workflow.review.base.slice(0, 8)}…{workflow.review.head.slice(0, 8)}
@@ -323,6 +335,7 @@ export function WorkflowView(): React.JSX.Element | null {
                 <span className="rounded bg-card px-1.5 py-0.25 font-mono text-3xs text-muted-foreground">
                   {HARNESS_SHORT[st.harnessId]}
                 </span>
+                <ExecutionTime stages={[st]} />
                 {isSelected && (
                   <span className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-primary" />
                 )}
@@ -335,27 +348,28 @@ export function WorkflowView(): React.JSX.Element | null {
       {/* Stage Gate / Control Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-4 py-2 text-xs">
         <div className="min-w-0 flex-1 text-muted-foreground">
+          {viewedStage.usage && <div><UsageLabel usage={viewedStage.usage} /></div>}
           {viewedStage.status === 'waiting_approval' ? (
             <span className="text-foreground">
-              Etapa <strong>{viewedStage.name}</strong> concluída. Revise abaixo (você pode enviar mensagens de ajuste) ou aprove para iniciar{' '}
+              Stage <strong>{viewedStage.name}</strong> is complete. Send follow-up instructions below or approve to start{' '}
               <strong>{nextStage?.name}</strong> ({nextStage ? HARNESS_SHORT[nextStage.harnessId] : ''}).
             </span>
           ) : viewedStage.status === 'running' ? (
             <span>
-              Executando <strong>{viewedStage.name}</strong> com{' '}
+              Running <strong>{viewedStage.name}</strong> with{' '}
               <strong>{harness?.label ?? viewedStage.harnessId}</strong>...
             </span>
           ) : viewedStage.status === 'failed' ? (
             <span className="text-destructive">
-              Falha na etapa {viewedStage.name}: {viewedStage.error ?? 'erro desconhecido'}
+              Failed stage {viewedStage.name}: {viewedStage.error ?? 'unknown error'}
             </span>
           ) : viewedStage.status === 'completed' ? (
             <span>
-              Etapa <strong>{viewedStage.name}</strong> concluída. Você pode reexecutar ou continuar conversando abaixo.
+              Stage <strong>{viewedStage.name}</strong> is complete. Run it again or continue chatting below.
             </span>
           ) : (
             <span>
-              Etapa <strong>{viewedStage.name}</strong> aguardando execução.
+              Stage <strong>{viewedStage.name}</strong> is pending.
             </span>
           )}
         </div>
@@ -365,10 +379,10 @@ export function WorkflowView(): React.JSX.Element | null {
             <button
               type="button"
               onClick={toggleChangesPanel}
-              title="Abrir painel de diff"
+              title="Open diff panel"
               className="inline-flex items-center gap-1 rounded-md border border-border bg-background/70 px-2 py-1 font-mono text-3xs text-muted-foreground hover:bg-accent hover:text-foreground"
             >
-              <span>{viewedStage.diffSummary.filesChanged} arq.</span>
+              <span>{viewedStage.diffSummary.filesChanged} files</span>
               {viewedStage.diffSummary.additions > 0 && (
                 <span className="text-status-success">+{viewedStage.diffSummary.additions}</span>
               )}
@@ -384,7 +398,7 @@ export function WorkflowView(): React.JSX.Element | null {
               className="inline-flex items-center gap-1 rounded-md bg-destructive px-2.5 py-1 text-xs font-medium text-destructive-foreground hover:opacity-90"
             >
               <Square className="size-3 fill-current" />
-              Parar
+              Stop
             </button>
           ) : (
             <>
@@ -397,12 +411,12 @@ export function WorkflowView(): React.JSX.Element | null {
                 {viewedStage.status === 'pending' ? (
                   <>
                     <Play className="size-3 fill-current" />
-                    Executar etapa
+                    Run stage
                   </>
                 ) : (
                   <>
                     <RotateCcw className="size-3" />
-                    Reexecutar
+                    Run again
                   </>
                 )}
               </button>
@@ -413,7 +427,7 @@ export function WorkflowView(): React.JSX.Element | null {
                   onClick={() => void approveAndAdvanceWorkflow(workflow.id)}
                   className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90"
                 >
-                  <span>Aprovar e avançar</span>
+                  <span>Approve and continue</span>
                   <ArrowRight className="size-3" />
                 </button>
               )}
@@ -465,7 +479,7 @@ export function WorkflowView(): React.JSX.Element | null {
         pendingPermissions={pendingPermissions}
         isRunning={Boolean(stageSession?.isRunning || viewedStage.status === 'running')}
         onRespondPermission={(reqId, optId) => void respondPermission(reqId, optId)}
-        onRetry={(prompt) => void sendMessage(viewedStage.sessionId, prompt)}
+        onRetry={(prompt, paths) => void sendMessage(viewedStage.sessionId, prompt, paths)}
       />
 
       {/* Follow-up / intervention composer for this stage */}
@@ -477,7 +491,7 @@ export function WorkflowView(): React.JSX.Element | null {
         model={stageSession?.model}
         permissionMode={stageSession?.permissionMode ?? viewedStage.permissionMode}
         isRunning={Boolean(stageSession?.isRunning || viewedStage.status === 'running')}
-        onSend={(text) => void sendMessage(viewedStage.sessionId, text)}
+        onSend={(text, paths) => void sendMessage(viewedStage.sessionId, text, paths)}
         onStop={() => void stopTurn(viewedStage.sessionId)}
         onTogglePermissionMode={(mode) => void setPermissionMode(viewedStage.sessionId, mode)}
         onChangeModel={(nextModel) => void setSessionModel(viewedStage.sessionId, nextModel)}

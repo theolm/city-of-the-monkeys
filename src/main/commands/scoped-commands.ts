@@ -5,7 +5,8 @@ import { z } from 'zod'
 import type { HarnessId } from '../../shared/types'
 import type { KingMessage } from '../../shared/king'
 import { validateDependencies } from '../king/dependencies'
-import { proposal } from '../king/schema'
+import { prepareCatalog } from '../king/catalog'
+import { catalogInput, proposal } from '../king/schema'
 import type { ApplicationCommands } from './application'
 
 const id = z.string().min(1).max(256)
@@ -23,6 +24,7 @@ function command<S extends z.ZodObject>(
 }
 
 export type PendingAction = {
+  catalog?: KingMessage['catalog']
   propose?: z.infer<typeof proposal>[]
   control?: KingMessage['control']
 }
@@ -117,7 +119,8 @@ export function scopedCommands(
       empty,
       'read',
       () =>
-        templates().map(({ id, name, description, stages }) => ({
+        templates().map(({ id, name, description, stages, builtIn }) => ({
+          builtIn,
           id,
           name,
           description,
@@ -136,7 +139,8 @@ export function scopedCommands(
           name: t.name,
           description: t.description,
           stages: t.stages.map(
-            ({ name, agentId, harnessId, model, permissionMode, gate, includeGitDiff }) => ({
+            ({ id, name, agentId, harnessId, model, permissionMode, gate, includeGitDiff }) => ({
+              id,
               name,
               agentId,
               harnessId,
@@ -149,8 +153,18 @@ export function scopedCommands(
         }
       }
     ),
-    'agents.list': command('List agent IDs and names.', empty, 'read', () =>
-      agents().map(({ id, name }) => ({ id, name }))
+    'agents.list': command(
+      'List agent IDs, names, CLIs, models and permission modes.',
+      empty,
+      'read',
+      () =>
+        agents().map(({ id, name, harnessId, model, permissionMode }) => ({
+          id,
+          name,
+          harnessId,
+          model,
+          permissionMode
+        }))
     ),
     'agents.get': command(
       'Get an agent description, harness, model and permission mode.',
@@ -161,6 +175,12 @@ export function scopedCommands(
         if (!a) throw Error('Agent not found.')
         return a
       }
+    ),
+    'catalog.propose': command(
+      'Propose agents and templates together. Use new:<key> IDs for creations or exact IDs for edits. Optional items prepare workflows after approval. Never writes or starts anything.',
+      catalogInput,
+      'proposal',
+      (input) => stage({ catalog: prepareCatalog(app, installed, selected, input) })
     ),
     'workflows.list': command(
       'Check status and pending permissions across all projects.',

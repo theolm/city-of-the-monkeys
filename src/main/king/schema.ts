@@ -13,7 +13,60 @@ export const proposal = z.object({
     .optional(),
   rationale: text
 })
+const harnessId = z.enum(['antigravity', 'claude', 'codex'])
+const permissionMode = z.enum(['ask', 'auto'])
+const name = text.max(160)
+const model = z.string().trim().max(150)
+const description = z.string().max(2000)
+const stage = z.strictObject({
+  id,
+  name,
+  agentId: id.optional(),
+  harnessId,
+  model: model.optional(),
+  permissionMode,
+  instruction: z.string().max(10000),
+  gate: z.enum(['human', 'auto']),
+  includeGitDiff: z.boolean()
+})
+const agent = z.strictObject({
+  id,
+  name,
+  description,
+  harnessId,
+  model: model.optional(),
+  permissionMode,
+  systemPrompt: z.string().max(16000)
+})
+const template = z.strictObject({ id, name, description, stages: z.array(stage).min(1).max(20) })
+const catalogDraft = z.strictObject({
+  agents: z.array(agent).max(10),
+  templates: z.array(template).max(5)
+})
+export const catalogInput = z.strictObject({
+  agents: z
+    .array(agent.partial().required({ id: true }))
+    .max(10)
+    .optional(),
+  templates: z
+    .array(
+      template
+        .partial()
+        .required({ id: true })
+        .extend({
+          stages: z.array(stage.partial()).min(1).max(20).optional()
+        })
+    )
+    .max(5)
+    .optional(),
+  items: z.array(proposal.strict()).max(25).optional()
+})
 export const kingCommand = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('apply_catalog'),
+    index: z.number().int().nonnegative(),
+    draft: catalogDraft
+  }),
   z.object({ type: z.literal('send'), text: text.max(32000) }),
   z.object({
     type: z.literal('settings'),

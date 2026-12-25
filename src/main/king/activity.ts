@@ -9,6 +9,7 @@ const labels: Record<string, string> = {
   'templates.list': 'List templates',
   'templates.get': 'Check template',
   'agents.list': 'List agents',
+  'catalog.propose': 'Prepare agent and template changes',
   'agents.get': 'Check agent',
   'workflows.list': 'Check progress',
   'workflows.get': 'Review stages',

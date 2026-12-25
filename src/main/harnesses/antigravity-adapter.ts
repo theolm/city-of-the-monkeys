@@ -1,3 +1,4 @@
+import { loadAttachments, reportUsage } from './turn-context'
 import { JsonRpcStdioClient } from './json-rpc-stdio'
 import type {
   AgentHarnessAdapter,
@@ -75,6 +76,8 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
   private spawnedPermissionMode: 'ask' | 'auto' | null = null
   private livePermissionMode: 'ask' | 'auto' = 'ask'
   private activeStrictMcp: boolean | null = null
+  private supportsImages = false
+  private supportsResources = false
   private acpSessionId: string | null = null
   private activeCallbacks: HarnessTurnCallbacks | null = null
   private sessionAllowedTools = new Set<string>()
@@ -108,6 +111,9 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
         !this.appliedSystemPrompt && config.systemPrompt?.trim()
           ? `<system_instructions>\n${config.systemPrompt.trim()}\n</system_instructions>\n\n${prompt}`
           : prompt
+      const { images, documents } = await loadAttachments(
+        config.attachmentPaths, this.supportsImages, this.supportsResources
+      )
       this.appliedSystemPrompt = true
 
       this.activeCallbacks = callbacks
@@ -115,11 +121,18 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
         'session/prompt',
         {
           sessionId: this.acpSessionId,
-          prompt: [{ type: 'text', text: effectivePrompt }]
+          prompt: [
+            { type: 'text', text: effectivePrompt },
+            ...images.map(image => ({ type: 'image', ...image })),
+            ...documents.map(({ uri, text }) => ({
+              type: 'resource', resource: { uri, text, mimeType: 'text/plain' }
+            }))
+          ]
         },
         0
       )
 
+      reportUsage(callbacks, asRecord(result?.usage))
       const stopReason = typeof result?.stopReason === 'string' ? result.stopReason : undefined
       callbacks.onEvent({ type: 'turn.completed', stopReason })
     } catch (error) {
@@ -193,7 +206,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
       this.spawnedPermissionMode = config.permissionMode
       this.activeStrictMcp = strictMcp
 
-      await this.client.request(
+      const init = await this.client.request<Record<string, unknown>>(
         'initialize',
         {
           protocolVersion: 1,
@@ -206,6 +219,10 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
         },
         30_000
       )
+      const capabilities = asRecord(init?.agentCapabilities)
+      const prompts = asRecord(capabilities?.promptCapabilities)
+      this.supportsImages = prompts?.image === true
+      this.supportsResources = prompts?.embeddedContext === true
     }
 
     if (!this.acpSessionId && this.client) {
@@ -284,6 +301,16 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
     if (updateMeta?.isReplay === true) return
 
     const kind = update.sessionUpdate
+    if (kind === 'usage_update') {
+      const cost = asRecord(update.cost)
+      callbacks.onEvent({
+        type: 'session.usage',
+        contextTokens: typeof update.used === 'number' ? update.used : undefined,
+        costUsd: cost?.currency === 'USD' && typeof cost.amount === 'number' ? cost.amount : undefined
+      })
+      reportUsage(callbacks, asRecord(update.usage) ?? update)
+      return
+    }
     if (kind === 'agent_message_chunk') {
       const text = extractAcpContentText(update.content)
       if (text) {
@@ -368,15 +395,15 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
       options.length > 0
         ? options
         : [
-            { id: 'allow_once', label: 'Aprovar', kind: 'allow_once' },
-            { id: 'allow_always', label: 'Permitir na sessão', kind: 'allow_session' },
-            { id: 'reject_once', label: 'Recusar', kind: 'deny' }
+            { id: 'allow_once', label: 'Approve', kind: 'allow_once' },
+            { id: 'allow_always', label: 'Allow for session', kind: 'allow_session' },
+            { id: 'reject_once', label: 'Deny', kind: 'deny' }
           ]
 
     const toolTitle =
       typeof toolCall?.title === 'string' && toolCall.title.trim()
         ? toolCall.title
-        : 'Executar ferramenta'
+        : 'Run tool'
     const toolName = acpPermissionToolName(toolCall, toolTitle)
 
     if (this.livePermissionMode === 'auto' || this.sessionAllowedTools.has(toolName)) {

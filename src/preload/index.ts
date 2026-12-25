@@ -51,7 +51,7 @@ export type ElectronApi = {
   setSessionModel: (sessionId: string, model?: string) => Promise<ChatSession | undefined>
   getMessages: (sessionId: string) => Promise<ChatMessage[]>
   getPendingPermissions: (sessionId: string) => Promise<PendingPermissionRequest[]>
-  sendMessage: (sessionId: string, text: string) => Promise<void>
+  sendMessage: (sessionId: string, text: string, attachmentPaths?: string[]) => Promise<void>
   stopTurn: (sessionId: string) => Promise<void>
   respondPermission: (requestId: string, optionId: string) => Promise<void>
   createWorkflow: (input: CreateWorkflowInput) => Promise<WorkflowRun>
@@ -136,8 +136,8 @@ const api: ElectronApi = {
   getMessages: (sessionId) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_MESSAGES, sessionId),
   getPendingPermissions: (sessionId) =>
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_PENDING_PERMISSIONS, sessionId),
-  sendMessage: (sessionId, text) =>
-    ipcRenderer.invoke(IPC_CHANNELS.SESSION_SEND_MESSAGE, sessionId, text),
+  sendMessage: (sessionId, text, attachmentPaths) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_SEND_MESSAGE, sessionId, text, attachmentPaths),
   stopTurn: (sessionId) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_STOP, sessionId),
   respondPermission: (requestId, optionId) =>
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_RESPOND_PERMISSION, requestId, optionId),

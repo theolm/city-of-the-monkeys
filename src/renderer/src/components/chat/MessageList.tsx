@@ -1,3 +1,4 @@
+import { UsageLabel } from '../workflow/Metrics'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
@@ -31,7 +32,7 @@ type MessageListProps = {
   pendingPermissions: PendingPermissionRequest[]
   isRunning?: boolean
   onRespondPermission: (requestId: string, optionId: string) => void
-  onRetry?: (prompt: string) => void
+  onRetry?: (prompt: string, attachmentPaths?: string[]) => void
 }
 
 function formatMessageTime(timestamp: number): string {
@@ -138,10 +139,10 @@ function MessageActionBar({
   )
 }
 
-function findPreviousUserPrompt(messages: ChatMessage[], index: number): string | null {
+function findPreviousUserPrompt(messages: ChatMessage[], index: number): ChatMessage | null {
   for (let i = index - 1; i >= 0; i -= 1) {
     if (messages[i].role === 'user' && messages[i].content.trim()) {
-      return messages[i].content
+      return messages[i]
     }
   }
   return null
@@ -335,7 +336,7 @@ export function MessageList({
                       <button
                         type="button"
                         disabled={isRunning}
-                        onClick={() => onRetry(retryPrompt)}
+                        onClick={() => onRetry(retryPrompt.content, retryPrompt.attachmentPaths)}
                         className="inline-flex shrink-0 items-center gap-1 rounded-md border border-destructive/30 bg-background/70 px-2 py-0.5 text-3xs font-medium text-destructive transition-colors hover:bg-destructive/15 disabled:opacity-40"
                       >
                         <RotateCcw className="size-3" />
@@ -345,6 +346,13 @@ export function MessageList({
                   </div>
                 )}
 
+                {!msg.streaming && <UsageLabel usage={msg.usage} />}
+                {!msg.streaming && (msg.contextTokens != null || msg.sessionCostUsd != null) && (
+                  <div className="text-2xs text-muted-foreground">
+                    {msg.contextTokens != null && `${msg.contextTokens.toLocaleString()} context tokens`}
+                    {msg.sessionCostUsd != null && <span className="ml-2">Session cost <UsageLabel usage={{ costUsd: msg.sessionCostUsd }} /></span>}
+                  </div>
+                )}
                 {!msg.streaming && (msg.content || retryPrompt) && (
                   <MessageActionBar
                     markdown={msg.content}
@@ -352,7 +360,7 @@ export function MessageList({
                     canRetry={Boolean(retryPrompt)}
                     retryDisabled={isRunning}
                     onQuote={() => handleQuoteText(msg.content)}
-                    onRetry={retryPrompt && onRetry ? () => onRetry(retryPrompt) : undefined}
+                    onRetry={retryPrompt && onRetry ? () => onRetry(retryPrompt.content, retryPrompt.attachmentPaths) : undefined}
                   />
                 )}
               </div>

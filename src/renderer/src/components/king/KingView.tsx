@@ -16,6 +16,7 @@ import remarkGfm from 'remark-gfm'
 import { useAppStore } from '@/store/app-store'
 import type { KingCommand, KingState } from '@shared/king'
 import { KingActivity } from './KingActivity'
+import { CatalogProposal } from './CatalogProposal'
 import { Proposal, RunRow } from './Proposal'
 import { primary, secondary } from './KingSettingsPanel'
 
@@ -433,6 +434,19 @@ function Conversation({ king }: { king: KingState }) {
                         {m.text}
                       </ReactMarkdown>
                     </div>
+                  )}
+                  {m.catalog && (
+                    <CatalogProposal
+                      key={m.catalog.baseline + index}
+                      plan={m.catalog}
+                      index={index}
+                      run={run}
+                    />
+                  )}
+                  {m.applied && (
+                    <p className="mt-2 text-xs text-status-success">
+                      Saved · {m.applied.join(' · ')}
+                    </p>
                   )}
                   {m.items?.length ? (
                     <Proposal

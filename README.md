@@ -77,6 +77,8 @@ The King can request bounded file excerpts from selected projects and see workfl
 
 Review the goals, stage permissions and branches. Edit a proposal and **Save changes**, or refine it in chat. Workflows run in parallel by default. Choose **Wait only** to require another project's successful completion or **Wait and receive final reply** to also share its final response with the receiving workflow. Review those choices before clicking **Start**. A failed prerequisite blocks its dependents until a successful retry. Git projects default to isolated worktrees. Open any run to handle approvals. You can also request a stop or retry in chat and confirm the specific action.
 
+Ask the King to create or edit agents and workflow templates, even without a selected project. You can combine an agent, a template that uses it and a feature for a selected project in one request. Review the differences, adjust stage order and permissions, then click **Apply changes** to save the configuration. Built-in templates become custom copies. Click **Start** separately to run the feature.
+
 Expand tool calls to inspect progress and errors. For long conversations, open **Context** to see the older excerpts automatically selected on this device. **Retry message** resends a failed request with the same project selection. Workflow cards show stage progress and open the workflow for review.
 
 Use **Settings → King of the Monkeys** for the CLI, model, instructions and user skills. External MCP servers are disabled for this conversation. See the [implementation notes](docs/king-of-the-monkeys.md) for isolation and validation details.

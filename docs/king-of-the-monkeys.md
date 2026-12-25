@@ -15,6 +15,12 @@ Tool activity streams separately from the transcript. Rows show operation names,
 - [King MCP server](../src/main/mcp/king-server.ts) maps each command to a provider-compatible tool name. It checks host, origin and a fresh bearer token, then closes on cancellation or completion. The endpoint and credential are transient. They are never saved in app settings.
 - [KingService](../src/main/king/service.ts) turns a pending request into a card. The renderer submits a separate revision-checked command when the user confirms. Each item may declare dependencies on other included projects. The app rejects cycles, duplicate dependencies and missing prerequisites before launch.
 
+### Agent and template administration
+
+The `catalog_propose` tool prepares a single change set. Existing IDs target updates. Temporary IDs such as `new:inspector` connect new agents to stages and new templates to feature items. An agent patch preserves omitted fields, skills and MCP configuration. Template edits can retain existing instructions by referencing stage IDs. Omitted stage lists stay intact. Explicit lists define order and membership. Built-in templates become custom copies.
+
+Only the desktop can apply a proposal. It checks the King revision, catalog fingerprint, resource IDs, agent links and selected feature targets. A single atomic index replacement persists the agents and templates together. Reopen a stale proposal by requesting a fresh one. Saving prepares optional workflow cards. Starting the work requires a separate confirmation. Clearing the conversation discards pending proposals and retains saved configuration.
+
 ### Coordinated workflows
 
 The runner creates sessions and worktrees at confirmation. It saves prerequisite workflow IDs with each dependent draft. Only a completed workflow releases its dependents. Approval gates, failures and missing workflows keep the queue blocked. Stopping a queued draft disables automatic start. Successful retries release waiting drafts. The runner checks the queue on startup and completion, independently of chat history.
@@ -27,6 +33,7 @@ Sharing is explicit per dependency. The runner snapshots the latest final-stage 
 | `projects_inspect`, `projects_read_file` | Selected projects only |
 | `workflows_list` | Global operational status |
 | `workflows_get` | Selected-project stage details |
+| `catalog_propose` | Agent and template drafts with optional feature items, no direct writes |
 | `workflows_propose`, `workflows_request_stop`, `workflows_request_retry` | One pending card per turn, no execution |
 
 Run `COTM_TEST_AGY=1 pnpm exec vitest run src/main/king` on macOS with a signed-in Antigravity CLI to include the optional ACP discovery check. It creates an empty session without sending a model prompt. The regular suite uses an SDK client against a real loopback server with temporary projects.
@@ -62,8 +69,8 @@ The macOS profile allows the CLI runtime, local sign-in and CLI-owned state. Reg
 | --- | --- |
 | Discovery | List registered projects, available templates and workflow status across projects. Ask for a target when none is selected. Resolve duplicate names with path hints in the UI and stable IDs internally. |
 | Investigation | Read selected projects only, on demand. Selection grants no write authority. Show which projects will be consulted. |
-| Planning | Choose built-in or user templates, explain the fit and allow revisions. Preserve template stages, gates, agents, models and permissions. If none fits, explain why and link to Templates. |
-| Launch | One independent workflow per included project per proposal. Git worktrees default on. For non-Git projects show direct execution explicitly. Display the effective branch and permission settings before approval. |
+| Planning | Choose built-in or user templates, explain the fit and allow revisions. Preserve template stages, gates, agents, models and permissions. If none fits, offer a custom template. |
+| Launch | One workflow per included project with optional dependencies. Git worktrees default on. For non-Git projects show direct execution explicitly. Display the effective branch and permission settings before approval. |
 | Monitoring | Live cards for active runs and linked results. Show stage name, position, status, pending permission or human gate, failure and an Open action. Summarize progress on request. No unsolicited assistant messages. |
 | Intervention | Open any workflow. On explicit request offer confirmed stop of a running turn or retry of the current failed stage. Route approvals, follow-ups, merges and PRs to existing views. Preserve review-specific restrictions. |
 | Configuration | A dedicated King settings section with local harness, model, custom instructions, skills and MCP selection. Mandatory rules remain in force. Default to concise, professional language matching the conversation. |
@@ -163,4 +170,4 @@ Run `pnpm typecheck`, `pnpm build` and `pnpm test` before merging implementation
 
 Keep authorization policies separate from the existing CLI permission mode. Ship **Assisted** only. Later add **Advisor** for read-only guidance and **Autonomous** for explicitly delegated actions within user-defined limits. Add editable local preference memory separately from conversation history.
 
-Extend the same registry and application services for agent and template creation, skills and MCP management, project registration, stage feedback, approvals, reviews, branches, PRs, scheduling and cross-project dependencies. Each new action needs an explicit scope, confirmation policy, failure behavior and tests. No dependency scheduler or permanent memory is required for the first release.
+Extend the same registry and application services for skills and MCP management, project registration, stage feedback, approvals, reviews, branches, PRs, and scheduling. Each new action needs an explicit scope, confirmation policy, failure behavior and tests.

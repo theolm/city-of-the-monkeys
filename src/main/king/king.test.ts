@@ -344,6 +344,7 @@ describe('Turn-scoped MCP server', () => {
           'templates_get',
           'agents_list',
           'agents_get',
+          'catalog_propose',
           'workflows_list',
           'workflows_get',
           'workflows_propose',
@@ -351,6 +352,21 @@ describe('Turn-scoped MCP server', () => {
           'workflows_request_retry'
         ])
         for (const [name, args] of [
+          ['catalog_apply', {}],
+          ['catalog_propose', { agents: [{ id: 'agent-planner', skillIds: ['private'] }] }],
+          ['catalog_propose', { agents: [{ id: 'agent-planner', mcpServerIds: ['private'] }] }],
+          [
+            'catalog_propose',
+            {
+              templates: [
+                {
+                  id: 'new:broken',
+                  name: 'Missing agent',
+                  stages: [{ agentId: 'no-agent', name: 'Test', instruction: 'Test' }]
+                }
+              ]
+            }
+          ],
           ['workflows_start', {}],
           ['workflows_confirm', {}],
           ['projects_inspect', { projectId: 'b' }],
@@ -609,5 +625,117 @@ describe('Coordinated workflows', () => {
     items[1].included = false
     await expect(run({ type: 'edit', index: 1, items })).rejects.toThrow('required project')
     expect(store.listSessions()).toHaveLength(0)
+  })
+})
+
+describe('King catalog approvals', () => {
+  const request = {
+    agents: [{ id: 'new:dev', name: 'Developer', systemPrompt: 'Build the feature.' }],
+    templates: [
+      {
+        id: 'new:build',
+        name: 'Build',
+        stages: [{ name: 'Implement', agentId: 'new:dev', instruction: 'Implement and test.' }]
+      }
+    ],
+    items: [{ ...proposed[0], templateId: 'new:build' }]
+  }
+  const configure = (input: unknown) =>
+    setup(async (_s, _h, _p, commands) => {
+      const result = await commands.invoke('catalog.propose', input)
+      expect(result).toEqual({ status: 'awaiting_user_confirmation' })
+      return { text: 'Review changes', ...commands.finish() }
+    })
+  it('saves linked resources together, then requires a separate click for the feature', async () => {
+    const { plan, store, run, service, root, turns } = configure(request)
+    const count = store.listAgents().length
+    await plan()
+    const m = service.state.messages[1]
+    expect(store.listAgents()).toHaveLength(count)
+    await expect(run({ type: 'start', index: 1 })).rejects.toThrow('pending')
+    const { agents, templates } = m.catalog!
+    const draft = { agents: agents.map((a) => ({ ...a, name: 'Edited developer' })), templates }
+    await run({ type: 'apply_catalog', index: 1, draft })
+    expect(m.catalog).toBeUndefined()
+    expect(m.applied).toEqual(['Edited developer', 'Build'])
+    const saved = new LocalStore(root)
+    const template = saved.listWorkflowTemplates().find((t) => t.id === m.items![0].templateId)!
+    const agent = saved.getAgent(template.stages[0].agentId!)!
+    expect(agent.name).toBe('Edited developer')
+    expect(agent.permissionMode).toBe('ask')
+    expect(saved.listSessions()).toHaveLength(0)
+    await expect(run({ type: 'apply_catalog', index: 1, draft })).rejects.toThrow('pending')
+    await run({ type: 'start', index: 1 })
+    expect(turns).toHaveBeenCalledTimes(1)
+    expect(store.listSessions()[0].agentId).toBe(agent.id)
+  })
+  it('preserves private agent fields and copies built-in templates while retaining stage instructions', async () => {
+    const { store, service, run } = configure({
+      agents: [{ id: 'agent-planner', model: 'test-model' }],
+      templates: [
+        {
+          id: 'tpl-plan-implement-review',
+          name: 'My plan',
+          stages: [{ id: 'stage-plan' }, { name: 'QA', instruction: 'Review' }]
+        }
+      ]
+    })
+    const prev = store.saveAgent({
+      ...store.getAgent('agent-planner')!,
+      skillIds: ['skill'],
+      mcpServerIds: ['local'],
+      strictMcp: true
+    })
+    await run({ type: 'send', text: 'Customize' })
+    const { agents, templates } = service.state.messages[1].catalog!
+    await run({ type: 'apply_catalog', index: 1, draft: { agents, templates } })
+    expect(store.getAgent(prev.id)).toMatchObject({
+      ...prev,
+      model: 'test-model',
+      updatedAt: expect.any(Number)
+    })
+    const original = store
+      .listWorkflowTemplates()
+      .find((t) => t.id === 'tpl-plan-implement-review')!
+    const copy = store.listWorkflowTemplates().find((t) => t.name === 'My plan')!
+    expect(copy.builtIn).toBe(false)
+    expect(copy.stages[0].instruction).toBe(original.stages[0].instruction)
+    expect(original.stages).toHaveLength(3)
+  })
+  it('rejects forged targets, broken references and stale approvals without partial changes', async () => {
+    const { plan, store, run, service } = configure(request)
+    await plan()
+    const { agents, templates } = service.state.messages[1].catalog!
+    const apply = (draft: { agents: typeof agents; templates: typeof templates }) =>
+      run({ type: 'apply_catalog', index: 1, draft })
+    await expect(
+      apply({ agents: [{ ...agents[0], id: 'agent-planner' }], templates })
+    ).rejects.toThrow('targets')
+    await expect(
+      apply({
+        agents,
+        templates: [
+          { ...templates[0], stages: [{ ...templates[0].stages[0], agentId: 'missing' }] }
+        ]
+      })
+    ).rejects.toThrow('Unknown')
+    store.saveAgent({ ...store.listAgents()[0], description: 'Changed elsewhere' })
+    await expect(apply({ agents, templates })).rejects.toThrow('catalog changed')
+    await run({ type: 'discard', index: 1 })
+    expect(store.listAgents().some((a) => a.name === 'Developer')).toBe(false)
+    expect(service.state.messages[1].catalog).toBeUndefined()
+  })
+  it('keeps the in-memory catalog intact on a failed atomic write', async () => {
+    const { plan, store, run, service, root } = configure(request)
+    await plan()
+    const before = store.listAgents()
+    const { agents, templates } = service.state.messages[1].catalog!
+    mkdirSync(join(root, 'index.json.tmp'))
+    await expect(
+      run({ type: 'apply_catalog', index: 1, draft: { agents, templates } })
+    ).rejects.toThrow()
+    expect(store.listAgents()).toEqual(before)
+    expect(store.listWorkflowTemplates().some((t) => t.name === 'Build')).toBe(false)
+    expect(service.state.messages[1].catalog).toBeDefined()
   })
 })

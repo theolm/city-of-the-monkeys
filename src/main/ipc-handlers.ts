@@ -72,7 +72,14 @@ export function registerIpcHandlers(
   app.once('before-quit', () => king.shutdown())
   ipcMain.handle(IPC_CHANNELS.KING_COMMAND, async (event, revision: number, command: unknown) => {
     if (event.senderFrame !== getWindow()?.webContents.mainFrame) throw Error('Invalid sender.')
-    await king.execute(revision, command, await sessionManager.getHarnesses())
+    const harnesses = await sessionManager.getHarnesses()
+    await king.execute(revision, command, harnesses)
+    if (command && typeof command === 'object' && 'type' in command && command.type === 'apply_catalog') {
+      const installed = harnesses.filter(h=>h.installed).map(h=>h.id)
+      event.sender.send(IPC_CHANNELS.SESSION_EVENT, {
+        type: 'catalog.updated', agents: commands.agents(), workflowTemplates: commands.templates(installed)
+      })
+    }
   })
   ipcMain.handle(IPC_CHANNELS.REVIEW_SAVE, (_, id: string, settings: import('../shared/reviews').ReviewSettings) =>
     reviews.save(id, settings))
@@ -119,13 +126,13 @@ export function registerIpcHandlers(
     const win = getWindow()
     const result = win
       ? await dialog.showOpenDialog(win, {
-          title: 'Adicionar repositório local',
-          buttonLabel: 'Adicionar',
+          title: 'Add local repository',
+          buttonLabel: 'Add',
           properties: ['openDirectory', 'createDirectory']
         })
       : await dialog.showOpenDialog({
-          title: 'Adicionar repositório local',
-          buttonLabel: 'Adicionar',
+          title: 'Add local repository',
+          buttonLabel: 'Add',
           properties: ['openDirectory', 'createDirectory']
         })
 
@@ -187,12 +194,12 @@ export function registerIpcHandlers(
     return sessionManager.getPendingPermissions(sessionId)
   })
 
-  ipcMain.handle(IPC_CHANNELS.SESSION_SEND_MESSAGE, async (_event, sessionId: string, text: string) => {
+  ipcMain.handle(IPC_CHANNELS.SESSION_SEND_MESSAGE, async (_event, sessionId: string, text: string, attachmentPaths?: string[]) => {
     const workflowId = store.getSession(sessionId)?.workflowId
     const workflow = workflowId && store.getWorkflow(workflowId)
     if (workflow && workflow.dependencies?.length && !workflow.handoffs)
       throw Error('Wait for the required workflows to complete.')
-    await sessionManager.sendMessage(sessionId, text)
+    await sessionManager.sendMessage(sessionId, text, attachmentPaths)
   })
 
   ipcMain.handle(IPC_CHANNELS.SESSION_STOP, async (_event, sessionId: string) => {
@@ -286,7 +293,7 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.WORKFLOW_MERGE_WORKTREE, async (_event, workflowId: string) => {
     const wf = workflowRunner.listWorkflows().find((w) => w.id === workflowId)
     if (!wf || !wf.worktreePath || !wf.worktreeBranch) {
-      throw new Error('Este workflow não está rodando em um Git Worktree isolado.')
+      throw new Error('This workflow requires an isolated Git worktree.')
     }
     const project = projectService.listProjects().find((p) => p.id === wf.projectId)
     if (!project) throw new Error(`Project not found: ${wf.projectId}`)
@@ -296,7 +303,7 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.WORKFLOW_CREATE_PR, async (_event, workflowId: string) => {
     const wf = workflowRunner.listWorkflows().find((w) => w.id === workflowId)
     if (!wf || !wf.worktreePath || !wf.worktreeBranch) {
-      throw new Error('Este workflow não está rodando em um Git Worktree isolado.')
+      throw new Error('This workflow requires an isolated Git worktree.')
     }
     const project = projectService.listProjects().find((p) => p.id === wf.projectId)
     if (!project) throw new Error(`Project not found: ${wf.projectId}`)
@@ -320,17 +327,17 @@ export function registerIpcHandlers(
     const wf = workflowRunner.listWorkflows().find((w) => w.id === workflowId)
     if (!wf) throw new Error(`Workflow not found: ${workflowId}`)
     const project = projectService.listProjects().find((p) => p.id === wf.projectId)
-    const markdown = renderWorkflowMarkdown(wf, project?.name ?? 'Repositório')
+    const markdown = renderWorkflowMarkdown(wf, project?.name ?? 'Repository')
     const win = getWindow()
     const defaultName = `${wf.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workflow'}.md`
     const res = win
       ? await dialog.showSaveDialog(win, {
-          title: 'Exportar relatório do workflow',
+          title: 'Export workflow report',
           defaultPath: defaultName,
           filters: [{ name: 'Markdown', extensions: ['md'] }]
         })
       : await dialog.showSaveDialog({
-          title: 'Exportar relatório do workflow',
+          title: 'Export workflow report',
           defaultPath: defaultName,
           filters: [{ name: 'Markdown', extensions: ['md'] }]
         })

@@ -185,7 +185,7 @@ app.whenReady().then(() => {
     }
 
     if (event.type === 'permission.requested') {
-      notifyIfBackground('Aprovação necessária', event.request.title)
+      notifyIfBackground('Approval needed', event.request.title)
       return
     }
 
@@ -197,13 +197,13 @@ app.whenReady().then(() => {
       if (event.workflow.status === 'waiting_approval') {
         const stage = event.workflow.stages[event.workflow.currentStageIndex]
         notifyIfBackground(
-          'Etapa aguardando aprovação',
-          `${event.workflow.title} — ${stage?.name ?? 'Revisar'}`
+          'Stage awaiting approval',
+          `${event.workflow.title} — ${stage?.name ?? 'Review'}`
         )
       } else if (event.workflow.status === 'completed') {
-        notifyIfBackground('Workflow concluído', event.workflow.title)
+        notifyIfBackground('Workflow completed', event.workflow.title)
       } else if (event.workflow.status === 'failed') {
-        notifyIfBackground('Workflow falhou', event.workflow.title)
+        notifyIfBackground('Workflow failed', event.workflow.title)
       }
     }
   }

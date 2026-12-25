@@ -1,4 +1,5 @@
-import { query } from '@anthropic-ai/claude-agent-sdk'
+import { loadAttachments, reportUsage } from './turn-context'
+import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { PermissionMode } from '../../shared/types'
 import type {
   AgentHarnessAdapter,
@@ -118,18 +119,18 @@ export class ClaudeAdapter implements AgentHarnessAdapter {
         }
 
         const decision = await callbacks.onPermissionRequest({
-          title: `Permitir ${toolName}`,
+          title: `Allow ${toolName}`,
           toolName,
           inputPreview: stringifyPreview(input),
           options: [
-            { id: 'allow_once', label: 'Aprovar', kind: 'allow_once' },
-            { id: 'allow_session', label: 'Permitir na sessão', kind: 'allow_session' },
-            { id: 'deny', label: 'Recusar', kind: 'deny' }
+            { id: 'allow_once', label: 'Approve', kind: 'allow_once' },
+            { id: 'allow_session', label: 'Allow for session', kind: 'allow_session' },
+            { id: 'deny', label: 'Deny', kind: 'deny' }
           ]
         })
 
         if (decision.kind === 'deny') {
-          return { behavior: 'deny' as const, message: 'Recusado pelo usuário.' }
+          return { behavior: 'deny' as const, message: 'Denied by user.' }
         }
         if (decision.kind === 'allow_session') {
           this.sessionAllowedTools.add(toolName)
@@ -137,8 +138,30 @@ export class ClaudeAdapter implements AgentHarnessAdapter {
         return { behavior: 'allow' as const, updatedInput: input }
       }
 
+      const { images, documents } = await loadAttachments(config.attachmentPaths)
+      async function* input(): AsyncGenerator<SDKUserMessage> {
+        yield {
+          type: 'user',
+          parent_tool_use_id: null,
+          message: {
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              ...documents.map(({ name, text }) => ({
+                type: 'document',
+                title: name,
+                source: { type: 'text', media_type: 'text/plain', data: text }
+              } as const)),
+              ...images.map(({ mimeType, data }) => ({
+                type: 'image',
+                source: { type: 'base64', media_type: mimeType, data }
+              } as const))
+            ]
+          }
+        }
+      }
       const stream = query({
-        prompt,
+        prompt: images.length || documents.length ? input() : prompt,
         options: options as Parameters<typeof query>[0]['options']
       })
       this.activeQuery = stream
@@ -209,9 +232,10 @@ export class ClaudeAdapter implements AgentHarnessAdapter {
         }
 
         if (msg.type === 'result') {
+          reportUsage(callbacks, asRecord(msg.usage), msg.total_cost_usd)
           if (msg.is_error === true) {
             const errText =
-              typeof msg.result === 'string' ? msg.result : 'Claude Code retornou um erro.'
+              typeof msg.result === 'string' ? msg.result : 'Claude Code returned an error.'
             callbacks.onEvent({ type: 'turn.error', message: errText })
             return
           }

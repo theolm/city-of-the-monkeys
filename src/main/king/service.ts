@@ -10,6 +10,7 @@ import { kingCommand } from './schema'
 import { compactHistory } from './context'
 import { endActivity } from './activity'
 import { validateDependencies } from './dependencies'
+import { resolveCatalog } from './catalog'
 import { converse } from './chat'
 
 export class KingService {
@@ -79,14 +80,18 @@ export class KingService {
     this.save()
   }
 
-  private resolve(draft: KingDraft) {
+  private resolve(draft: KingDraft, catalog?: ReturnType<typeof resolveCatalog>) {
     const project = this.store.getProject(draft.projectId)
     if (!project || !this.state.selected.includes(project.id))
       throw Error('Select the target project first.')
-    const template = this.app.templates(this.installed).find((t) => t.id === draft.templateId)
+    const template = [...(catalog?.templates ?? []), ...this.app.templates(this.installed)].find(
+      (t) => t.id === draft.templateId
+    )
     if (!template?.stages.length) throw Error('Choose an existing template with stages.')
     const agents = template.stages.map((s) =>
-      s.agentId ? this.store.getAgent(s.agentId) : undefined
+      s.agentId
+        ? (catalog?.agents.find((a) => a.id === s.agentId) ?? this.store.getAgent(s.agentId))
+        : undefined
     )
     const fingerprint = createHash('sha256')
       .update(JSON.stringify([realpathSync(project.path), project.isGitRepo, template, agents]))
@@ -94,8 +99,12 @@ export class KingService {
     return { project, template, agents, fingerprint }
   }
 
-  private item(draft: KingDraft, previous?: KingItem): KingItem {
-    const { project, fingerprint } = this.resolve(draft)
+  private item(
+    draft: KingDraft,
+    previous?: KingItem,
+    catalog?: ReturnType<typeof resolveCatalog>
+  ): KingItem {
+    const { project, fingerprint } = this.resolve(draft, catalog)
     return {
       ...draft,
       id: previous?.id ?? randomUUID(),
@@ -157,6 +166,7 @@ export class KingService {
         text: reply.text,
         tools: endActivity(state.liveTools)
       }
+      if (reply.catalog) message.catalog = reply.catalog
       if (reply.propose) {
         const drafts = reply.propose
         if (new Set(drafts.map((d) => d.projectId)).size !== drafts.length)
@@ -258,6 +268,28 @@ export class KingService {
       if (cmd.type === 'discard') {
         m.items = m.items?.filter((i) => i.workflowId)
         delete m.control
+        delete m.catalog
+      } else if (cmd.type === 'apply_catalog') {
+        if (!m.catalog) throw Error('No pending catalog proposal.')
+        const catalog = resolveCatalog(
+          this.app,
+          this.installed,
+          new Set(s.selected),
+          m.catalog,
+          cmd.draft
+        )
+        const { agents, templates, items } = catalog
+        const prepared = items.map((i) =>
+          this.item(
+            { ...i, included: true, worktree: true, branch: slugifyBranchName('wf/' + i.title) },
+            undefined,
+            catalog
+          )
+        )
+        this.store.saveCatalog(agents, templates)
+        delete m.catalog
+        m.applied = [...agents, ...templates].map((a) => a.name)
+        if (prepared.length) m.items = prepared
       } else if (cmd.type === 'confirm') {
         const c = m.control
         const w = c && this.store.getWorkflow(c.workflowId)

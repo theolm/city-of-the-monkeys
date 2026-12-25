@@ -20,18 +20,35 @@ export function NewWorkflowModal(): React.JSX.Element | null {
     [harnesses]
   )
 
-  const initialTemplate = templates[0]
+  const source = useAppStore(s => s.workflows.find(w => w.id === s.workflowSourceId))
+  const sessions = useAppStore(s => s.sessions)
+  const initialTemplate = source ? templates.find(t => t.id === source.templateId) : templates[0]
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
     initialTemplate?.id ?? ''
   )
-  const [goal, setGoal] = useState('')
-  const [title, setTitle] = useState('')
-  const [useWorktree, setUseWorktree] = useState(false)
-  const [worktreeBranch, setWorktreeBranch] = useState('')
+  const [goal, setGoal] = useState(source?.goal ?? '')
+  const [title, setTitle] = useState(source ? `Copy of ${source.title}` : '')
+  const [useWorktree, setUseWorktree] = useState(Boolean(source?.worktreePath))
+  const [worktreeBranch, setWorktreeBranch] = useState(source?.worktreeBranch ? `copy/${source.worktreeBranch}` : '')
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [stages, setStages] = useState<WorkflowStageDraft[]>(() =>
-    initialTemplate
+  const [stages, setStages] = useState<WorkflowStageDraft[]>(() => {
+    if (source) return source.stages.map(stage => {
+      const session = sessions.find(s => s.id === stage.sessionId)
+      const agent = agents.find(a => a.id === stage.agentId && a.harnessId === stage.harnessId)
+      return {
+        id: crypto.randomUUID(),
+        name: stage.name,
+        agentId: agent?.id,
+        harnessId: stage.harnessId,
+        model: session?.model ?? stage.model,
+        permissionMode: stage.permissionMode,
+        instruction: stage.instruction,
+        gate: stage.gate,
+        includeGitDiff: stage.includeGitDiff
+      }
+    })
+    return initialTemplate
       ? initialTemplate.stages.map((st) => ({
           ...st,
           id: `${st.id}-${Math.random().toString(36).slice(2, 7)}`,
@@ -40,7 +57,7 @@ export function NewWorkflowModal(): React.JSX.Element | null {
             : defaultInstalledHarness
         }))
       : []
-  )
+  })
 
   if (!projectId) return null
   const project = projects.find((p) => p.id === projectId)
@@ -112,7 +129,7 @@ export function NewWorkflowModal(): React.JSX.Element | null {
             <Layers className="size-4 text-muted-foreground" />
             <div>
               <h2 className="text-sm font-semibold text-foreground">
-                Start Workflow in {project.name}
+                {source ? 'Duplicate workflow' : 'Start workflow'} in {project.name}
               </h2>
               <p className="text-2xs text-muted-foreground">
                 Pick a template, describe the goal, and assign Agents to each stage.

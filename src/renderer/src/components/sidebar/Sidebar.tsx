@@ -177,9 +177,9 @@ export function Sidebar(): React.JSX.Element {
         {projects.length === 0 ? (
           <div className="mx-1 mt-4 rounded-lg border border-dashed border-border p-4 text-center">
             <FolderOpen className="mx-auto mb-2 size-5 text-muted-foreground" />
-            <p className="text-xs font-medium text-foreground">Nenhum repositório</p>
+            <p className="text-xs font-medium text-foreground">No repositories</p>
             <p className="mt-1 text-2xs text-muted-foreground">
-              Adicione uma pasta local para iniciar chats ou workflows multi-agente.
+              Add a local folder to start chats or multi-agent workflows.
             </p>
             <button
               type="button"
@@ -187,7 +187,7 @@ export function Sidebar(): React.JSX.Element {
               className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
               <FolderPlus className="size-3.5" />
-              Adicionar repositório
+              Add repository
             </button>
           </div>
         ) : (
@@ -232,7 +232,7 @@ export function Sidebar(): React.JSX.Element {
                       <button
                         type="button"
                         onClick={() => openWorkflowModal(project.id)}
-                        title="Novo workflow de etapas"
+                        title="New workflow"
                         className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                       >
                         <Layers className="size-3.5" />
@@ -242,7 +242,7 @@ export function Sidebar(): React.JSX.Element {
                         onClick={() =>
                           setPickerProjectId(isPickerOpen ? null : project.id)
                         }
-                        title="Novo chat neste repositório"
+                        title="New chat in this repository"
                         className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                       >
                         <Plus className="size-3.5" />
@@ -250,7 +250,7 @@ export function Sidebar(): React.JSX.Element {
                       <button
                         type="button"
                         onClick={() => void removeProject(project.id)}
-                        title="Remover repositório"
+                        title="Remove repository"
                         className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-destructive"
                       >
                         <Trash2 className="size-3" />
@@ -270,7 +270,7 @@ export function Sidebar(): React.JSX.Element {
                   {isPickerOpen && (
                     <div className="mx-2 my-1 rounded-lg border border-border bg-popover p-1.5 shadow-md">
                       <div className="px-1.5 pb-1 text-3xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Escolher harness
+                        Choose a harness
                       </div>
                       <div className="space-y-0.5">
                         {harnesses.map((h) => (
@@ -288,7 +288,7 @@ export function Sidebar(): React.JSX.Element {
                                 'size-1.5 rounded-full',
                                 h.installed ? 'bg-status-success' : 'bg-muted-foreground/40'
                               )}
-                              title={h.installed ? `Instalado (${h.executablePath})` : 'Não encontrado no PATH'}
+                              title={h.installed ? `Installed (${h.executablePath})` : 'Not found on PATH'}
                             />
                           </button>
                         ))}
@@ -346,7 +346,7 @@ export function Sidebar(): React.JSX.Element {
                                 e.stopPropagation()
                                 void deleteWorkflow(wf.id)
                               }}
-                              title="Excluir workflow"
+                              title="Delete workflow"
                               className="hidden rounded p-0.5 text-muted-foreground hover:text-destructive group-hover/wf:inline-flex"
                             >
                               <Trash2 className="size-3" />
@@ -384,7 +384,7 @@ export function Sidebar(): React.JSX.Element {
                                 e.stopPropagation()
                                 void deleteSession(session.id)
                               }}
-                              title="Excluir chat"
+                              title="Delete chat"
                               className="hidden rounded p-0.5 text-muted-foreground hover:text-destructive group-hover/session:inline-flex"
                             >
                               <Trash2 className="size-3" />
@@ -402,7 +402,7 @@ export function Sidebar(): React.JSX.Element {
                             className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-2xs text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
                           >
                             <Layers className="size-3" />
-                            <span>Novo workflow de etapas</span>
+                            <span>New workflow</span>
                           </button>
                           <button
                             type="button"
@@ -410,7 +410,7 @@ export function Sidebar(): React.JSX.Element {
                             className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-2xs text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
                           >
                             <Plus className="size-3" />
-                            <span>Novo chat ({HARNESS_SHORT_LABEL[defaultHarness]})</span>
+                            <span>New chat ({HARNESS_SHORT_LABEL[defaultHarness]})</span>
                           </button>
                         </div>
                       )}

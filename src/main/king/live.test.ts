@@ -129,3 +129,55 @@ it.runIf(Boolean(harness))(
   },
   180000
 )
+
+it.runIf(Boolean(harness))(
+  'prepares a linked agent and template through the live catalog tool',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'king-catalog-'))
+    const store = new LocalStore(root)
+    const sessions = new SessionManager(store, () => {})
+    const runner = new WorkflowRunner(store, sessions, () => {}, join(root, 'trees'))
+    const king = new KingService(store, new ApplicationCommands(store, runner), () => {})
+    try {
+      const harnesses = await sessions.getHarnesses()
+      const model = process.env.COTM_LIVE_MODEL || ''
+      await king.execute(
+        0,
+        { type: 'settings', settings: { model, harness, instructions: '', skillIds: [] } },
+        harnesses
+      )
+      const count = store.listAgents().length
+      await king.execute(
+        king.state.revision,
+        {
+          type: 'send',
+          text:
+            'Use catalog_propose to create an agent named Fixture Inspector using ' +
+            harness +
+            ' with ask permission and a system prompt for inspecting JSON. Also create a template named Inspect Fixture with one stage using that new agent to inspect a JSON file. Do not start any workflows.'
+        },
+        harnesses
+      )
+      const reply = king.state.messages.at(-1)!
+      expect(reply.catalog, reply.text).toBeDefined()
+      expect(store.listAgents()).toHaveLength(count)
+      const { agents, templates } = reply.catalog!
+      expect(agents).toHaveLength(1)
+      expect(templates).toHaveLength(1)
+      expect(templates[0].stages[0].agentId).toBe(agents[0].id)
+      await king.execute(
+        king.state.revision,
+        { type: 'apply_catalog', index: 1, draft: { agents, templates } },
+        harnesses
+      )
+      const saved = store.listWorkflowTemplates().find((t) => t.name === 'Inspect Fixture')!
+      expect(store.getAgent(saved.stages[0].agentId!)?.name).toBe('Fixture Inspector')
+      expect(store.listWorkflows()).toHaveLength(0)
+    } finally {
+      king.shutdown()
+      await sessions.disposeAll()
+      rmSync(root, { recursive: true, force: true })
+    }
+  },
+  120000
+)

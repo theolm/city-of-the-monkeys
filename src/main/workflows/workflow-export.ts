@@ -4,18 +4,18 @@ export function renderWorkflowMarkdown(workflow: WorkflowRun, projectName: strin
   const lines: string[] = []
   lines.push(`# ${workflow.title}`)
   lines.push('')
-  lines.push(`- **Repositório:** ${projectName}`)
+  lines.push(`- **Repository:** ${projectName}`)
   if (workflow.worktreeBranch) {
     lines.push(`- **Branch (Worktree):** \`${workflow.worktreeBranch}\``)
   }
   lines.push(`- **Status:** ${workflow.status}`)
-  lines.push(`- **Criado em:** ${new Date(workflow.createdAt).toLocaleString('pt-BR')}`)
+  lines.push(`- **Created:** ${new Date(workflow.createdAt).toLocaleString('en-US')}`)
   lines.push('')
-  lines.push('## Objetivo')
+  lines.push('## Goal')
   lines.push('')
   lines.push(workflow.goal)
   lines.push('')
-  lines.push('## Etapas')
+  lines.push('## Stages')
   lines.push('')
 
   workflow.stages.forEach((stage, idx) => {
@@ -24,21 +24,21 @@ export function renderWorkflowMarkdown(workflow: WorkflowRun, projectName: strin
     lines.push(`- **Status:** ${stage.status}`)
     if (stage.diffSummary) {
       lines.push(
-        `- **Alterações:** ${stage.diffSummary.filesChanged} arquivo(s), +${stage.diffSummary.additions} / -${stage.diffSummary.deletions}`
+        `- **Changes:** ${stage.diffSummary.filesChanged} file(s), +${stage.diffSummary.additions} / -${stage.diffSummary.deletions}`
       )
     }
     if (stage.instruction.trim()) {
-      lines.push(`- **Instrução:** ${stage.instruction.trim()}`)
+      lines.push(`- **Instruction:** ${stage.instruction.trim()}`)
     }
     lines.push('')
     if (stage.outputSummary?.trim()) {
       lines.push(stage.outputSummary.trim())
       lines.push('')
     } else if (stage.error) {
-      lines.push(`> Erro: ${stage.error}`)
+      lines.push(`> Error: ${stage.error}`)
       lines.push('')
     } else {
-      lines.push('_Sem saída registrada._')
+      lines.push('_No output recorded._')
       lines.push('')
     }
   })

@@ -1,3 +1,5 @@
+import { isImagePath } from '../../shared/file-links'
+import { reportUsage } from './turn-context'
 import { JsonRpcStdioClient } from './json-rpc-stdio'
 import { discoverNativeMcpServers } from '../mcp/mcp-discovery'
 import type { McpServerConfig, PermissionMode } from '../../shared/types'
@@ -60,6 +62,7 @@ export class CodexAdapter implements AgentHarnessAdapter {
   private activeCwd: string | null = null
   private activeStrictMcp: boolean | null = null
   private threadId: string | null = null
+  private usageBaseline: Record<string, number> = {}
   private activeTurnId: string | null = null
   private activeCallbacks: HarnessTurnCallbacks | null = null
   private resolveTurn: (() => void) | null = null
@@ -97,12 +100,16 @@ export class CodexAdapter implements AgentHarnessAdapter {
         this.rejectTurn = reject
       })
 
+      this.usageBaseline = {}
       this.activeCallbacks = callbacks
       const started = await this.client.request<Record<string, unknown>>(
         'turn/start',
         {
           threadId: this.threadId,
-          input: [{ type: 'text', text: prompt }]
+          input: [
+            { type: 'text', text: prompt },
+            ...(config.attachmentPaths ?? []).filter(isImagePath).map(path => ({ type: 'localImage', path }))
+          ]
         },
         30_000
       )
@@ -291,6 +298,25 @@ export class CodexAdapter implements AgentHarnessAdapter {
     if (!callbacks) return
     const p = asRecord(params) ?? {}
 
+    if (method === 'thread/tokenUsage/updated') {
+      if (p.threadId && p.threadId !== this.threadId) return
+      if (this.activeTurnId && p.turnId && p.turnId !== this.activeTurnId) return
+      const usage = asRecord(p.tokenUsage)
+      const last = asRecord(usage?.last)
+      const total = asRecord(usage?.total)
+      // A turn may contain multiple model calls. Remove earlier turns from the thread totals.
+      const turn = { ...last }
+      for (const key of ['inputTokens', 'outputTokens', 'cachedInputTokens']) {
+        const cumulative = total?.[key]
+        const recent = last?.[key]
+        if (typeof cumulative !== 'number' || typeof recent !== 'number') continue
+        this.usageBaseline[key] ??= cumulative - recent
+        turn[key] = cumulative - this.usageBaseline[key]
+      }
+      reportUsage(callbacks, turn)
+      return
+    }
+
     if (method === 'item/agentMessage/delta') {
       const delta = typeof p.delta === 'string' ? p.delta : undefined
       if (delta) callbacks.onEvent({ type: 'message.delta', text: delta })
@@ -386,8 +412,8 @@ export class CodexAdapter implements AgentHarnessAdapter {
 
     const title =
       kind === 'command'
-        ? `Executar comando: ${typeof p.command === 'string' ? p.command : 'shell'}`
-        : 'Aplicar alteração de arquivo'
+        ? `Run command: ${typeof p.command === 'string' ? p.command : 'shell'}`
+        : 'Apply file change'
 
     const decision = await callbacks.onPermissionRequest({
       title,
@@ -395,9 +421,9 @@ export class CodexAdapter implements AgentHarnessAdapter {
       description: typeof p.reason === 'string' ? p.reason : undefined,
       inputPreview: stringifyPreview(p.command ?? p.changes ?? p),
       options: [
-        { id: 'accept', label: 'Aprovar', kind: 'allow_once' },
-        { id: 'acceptForSession', label: 'Permitir na sessão', kind: 'allow_session' },
-        { id: 'decline', label: 'Recusar', kind: 'deny' }
+        { id: 'accept', label: 'Approve', kind: 'allow_once' },
+        { id: 'acceptForSession', label: 'Allow for session', kind: 'allow_session' },
+        { id: 'decline', label: 'Deny', kind: 'deny' }
       ]
     })
 

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PermissionMode, SessionStreamEvent } from '../../shared/types'
+import { WorkflowRunner } from '../workflows/workflow-runner'
 import { LocalStore } from '../storage/store'
 import { SessionManager } from './session-manager'
 import type { AgentHarnessAdapter, HarnessSessionConfig, HarnessTurnCallbacks, PermissionDecision } from './types'
@@ -52,6 +53,37 @@ describe('SessionManager live permission mode switching', () => {
 
     return { store, manager, events, projectId: project.id }
   }
+
+  it('keeps attached images and aggregates usage once per reply across stage follow-ups', async () => {
+    let calls = 0
+    const { store, manager, projectId } = setupTestHarness({
+      id: 'claude',
+      async sendPrompt(_prompt, config, callbacks) {
+        calls++
+        if (calls === 2) expect(config.attachmentPaths).toEqual(['/example.png'])
+        callbacks.onEvent({ type: 'usage', usage: { inputTokens: 1 } })
+        callbacks.onEvent({ type: 'usage', usage: { inputTokens: 5, outputTokens: 2 } })
+        callbacks.onEvent({ type: 'session.usage', costUsd: calls / 10 })
+        callbacks.onEvent({ type: 'turn.completed' })
+      },
+      async dispose() {},
+      async cancel() {}
+    })
+    const runner = new WorkflowRunner(store, manager, vi.fn())
+    const workflow = await runner.createWorkflow({
+      projectId, goal: 'Inspect', stages: [{
+        id: 'one', name: 'Review', instruction: 'Review', harnessId: 'claude',
+        permissionMode: 'ask', gate: 'human', includeGitDiff: false
+      }]
+    })
+    await runner.runStage(workflow.id, 0)
+    const sessionId = workflow.stages[0].sessionId
+    await manager.sendMessage(sessionId, 'Follow up', ['/example.png'])
+    expect(store.getMessages(sessionId).at(-2)?.attachmentPaths).toEqual(['/example.png'])
+    expect(store.getWorkflow(workflow.id)?.stages[0].usage).toEqual({
+      inputTokens: 10, outputTokens: 4, costUsd: 0.2
+    })
+  })
 
   it('auto-approves pending and subsequent permission requests when switching ask -> auto mid-turn, and resumes prompting when switching auto -> ask', async () => {
     const modeChanges: PermissionMode[] = []

@@ -1,4 +1,4 @@
-import type { HarnessId, ToolCallRecord } from './types'
+import type { AgentProfile, WorkflowTemplate, HarnessId, ToolCallRecord } from './types'
 
 export type KingSettings = {
   harness?: HarnessId
@@ -25,7 +25,20 @@ export type KingItem = KingDraft & {
   launching?: boolean
   error?: string
 }
+export type CatalogDraft = {
+  agents: Pick<
+    AgentProfile,
+    'id' | 'name' | 'description' | 'systemPrompt' | 'harnessId' | 'model' | 'permissionMode'
+  >[]
+  templates: Pick<WorkflowTemplate, 'id' | 'name' | 'description' | 'stages'>[]
+}
+export type CatalogPlan = CatalogDraft & {
+  baseline: string
+  items: Omit<KingDraft, 'included' | 'branch' | 'worktree'>[]
+}
 export type KingMessage = {
+  catalog?: CatalogPlan
+  applied?: string[]
   role: 'user' | 'assistant'
   targets?: string[]
   targetIds?: string[]
@@ -50,5 +63,6 @@ export type KingCommand =
   | { type: 'settings'; settings: KingSettings }
   | { type: 'clear' | 'cancel' | 'retry_reply' }
   | { type: 'send'; text: string }
+  | { type: 'apply_catalog'; index: number; draft: CatalogDraft }
   | { type: 'edit'; index: number; items: KingDraft[] }
   | { type: 'start' | 'discard' | 'confirm'; index: number }
