@@ -1,6 +1,6 @@
 {
   "name": "city-of-the-monkeys",
-  "version": "0.0.1-alpha.1",
+  "version": "0.0.2-alpha.1",
   "description": "Multi-harness agent orchestration IDE inspired by Orca",
   "author": "theolm",
   "homepage": "https://github.com/theolm/city-of-the-monkeys",
@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.74",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.0.0"
   },
   "pnpm": {

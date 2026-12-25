@@ -1,3 +1,4 @@
+import { KingView } from './components/king/KingView'
 import { useEffect } from 'react'
 import { useAppStore } from './store/app-store'
 import { ReviewsView } from './components/workflow/ReviewsView'
@@ -49,6 +50,7 @@ export function App(): React.JSX.Element {
       : null
 
   const renderMain = (): React.JSX.Element => {
+    if (activeView === 'king') return <KingView />
     if (activeView === 'reviews' && reviewProject) return <ReviewsView key={reviewProject.id} project={reviewProject} />
     if (activeView === 'agents') return <AgentsView />
     if (activeView === 'mcps') return <McpServersView />

@@ -1,4 +1,5 @@
 export const IPC_CHANNELS = {
+  KING_COMMAND: 'king:command',
   REVIEW_SAVE: 'review:save',
   REVIEW_CHECK: 'review:check',
   REVIEW_START: 'review:start',

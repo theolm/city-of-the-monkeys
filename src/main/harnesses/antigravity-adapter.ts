@@ -7,7 +7,7 @@ import type {
 } from './types'
 import type { McpServerConfig, PermissionOption, ToolCallStatus } from '../../shared/types'
 
-function formatAcpMcpServers(servers: McpServerConfig[] | undefined): unknown[] {
+export function formatAcpMcpServers(servers: McpServerConfig[] | undefined): unknown[] {
   if (!servers || servers.length === 0) return []
   return servers
     .filter((s) => s.enabled)
@@ -179,6 +179,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
       await this.dispose()
 
       const args = ['acp', '--stdio']
+      if (config.kingProfile) args.push('--sandbox')
       if (config.permissionMode === 'auto') {
         args.push('--dangerously-skip-permissions')
       }
@@ -187,8 +188,10 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
       }
 
       this.client = new JsonRpcStdioClient(
-        config.executablePath,
-        args,
+        config.kingProfile ? '/usr/bin/sandbox-exec' : config.executablePath,
+        config.kingProfile
+          ? ['-p', config.kingProfile, config.executablePath, ...args]
+          : args,
         { cwd: config.cwd, env: config.env },
         {
           onNotification: (method, params) => this.handleNotification(method, params),
@@ -401,7 +404,7 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
       typeof toolCall?.title === 'string' && toolCall.title.trim()
         ? toolCall.title
         : 'Run tool'
-    const toolName = typeof toolCall?.kind === 'string' ? toolCall.kind : toolTitle
+    const toolName = acpPermissionToolName(toolCall, toolTitle)
 
     if (this.livePermissionMode === 'auto' || this.sessionAllowedTools.has(toolName)) {
       const allowOption =
@@ -439,6 +442,17 @@ export class AntigravityAdapter implements AgentHarnessAdapter {
       }
     }
   }
+}
+
+// ACP groups MCP and shell operations under "execute". Preserve the
+// server/tool identity so a grant never covers arbitrary commands.
+export function acpPermissionToolName(toolCall: Record<string,unknown> | undefined, title:string):string {
+  const input=asRecord(toolCall?.rawInput)
+  if(toolCall?.kind==='execute' && typeof input?.ServerName==='string' && typeof input.ToolName==='string' && title==='MCP Tool '+input.ToolName){
+    return 'mcp__'+input.ServerName+'__'+input.ToolName
+  }
+  const fallback=typeof toolCall?.kind==='string'?toolCall.kind:title
+  return /^(mcp__|cotm_)/.test(fallback)?'unverified':fallback
 }
 
 function extractCurrentModel(response: Record<string, unknown> | undefined): string | undefined {

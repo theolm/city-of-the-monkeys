@@ -22,7 +22,8 @@ export function slugifyBranchName(raw: string): string {
 export async function createWorkflowWorktree(
   repoPath: string,
   worktreesRootDir: string,
-  preferredBranch?: string
+  preferredBranch?: string,
+  exactBranch = false
 ): Promise<{ worktreePath: string; branch: string }> {
   mkdirSync(worktreesRootDir, { recursive: true })
 
@@ -56,6 +57,7 @@ export async function createWorkflowWorktree(
     // Branch does not exist yet — safe to use
   }
 
+  if (exactBranch && branch !== preferredBranch) throw new Error('Branch already exists. Choose a different branch.')
   const worktreePath = join(worktreesRootDir, `${repoSlug}-${shortId}`)
   await execFileAsync('git', ['worktree', 'add', '-b', branch, worktreePath], {
     cwd: repoPath,

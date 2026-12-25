@@ -81,6 +81,8 @@ export function WorkflowView(): React.JSX.Element | null {
   const [actionError, setActionError] = useState<string | null>(null)
 
   const workflow = workflows.find((w) => w.id === activeWorkflowId)
+  const queued = workflow?.dependencies?.length && !workflow.handoffs
+  const blocked = queued && workflow.dependencies?.some(d => workflows.find(w=>w.id===d.workflowId)?.status !== 'completed')
   if (!workflow) return null
 
   const handleMergeWorktree = async (): Promise<void> => {
@@ -389,7 +391,7 @@ export function WorkflowView(): React.JSX.Element | null {
               )}
             </button>
           )}
-          {viewedStage.status === 'running' ? (
+          {viewedStage.status === 'running' || (queued && workflow.status === 'draft') ? (
             <button
               type="button"
               onClick={() => void stopWorkflow(workflow.id)}
@@ -402,6 +404,7 @@ export function WorkflowView(): React.JSX.Element | null {
             <>
               <button
                 type="button"
+                disabled={Boolean(blocked || (queued && stageIndex !== 0))}
                 onClick={() => void runWorkflowStage(workflow.id, stageIndex)}
                 className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent"
               >
@@ -480,7 +483,9 @@ export function WorkflowView(): React.JSX.Element | null {
       />
 
       {/* Follow-up / intervention composer for this stage */}
-      <ChatComposer
+      {queued ? <div className="border-t border-border p-4 text-xs text-muted-foreground">
+        {workflow.status === 'failed' ? 'Paused' : 'Waiting for completion'} · {workflow.dependencies?.map(d=>d.title+' ('+(workflows.find(w=>w.id===d.workflowId)?.status ?? 'unavailable')+')').join(', ')}
+      </div> : <ChatComposer
         sessionId={viewedStage.sessionId}
         harness={harness}
         model={stageSession?.model}
@@ -490,7 +495,7 @@ export function WorkflowView(): React.JSX.Element | null {
         onStop={() => void stopTurn(viewedStage.sessionId)}
         onTogglePermissionMode={(mode) => void setPermissionMode(viewedStage.sessionId, mode)}
         onChangeModel={(nextModel) => void setSessionModel(viewedStage.sessionId, nextModel)}
-      />
+      />}
     </ChatDropZone>
   )
 }

@@ -218,6 +218,7 @@ app.whenReady().then(() => {
     return result.response === 1
   })
   registerIpcHandlers(() => mainWindow, store, projectService, sessionManager, workflowRunner, reviews)
+  workflowRunner.resumeDependencies()
   reviews.poll()
   const timer = setInterval(() => reviews.poll(), 120_000)
   app.once('before-quit', () => clearInterval(timer))
